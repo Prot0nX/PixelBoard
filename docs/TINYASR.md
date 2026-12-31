@@ -1,3 +1,5 @@
+<div dir="rtl">
+
 # راهنمای معماری و استفاده از موتور صوت به متن آفلاین TinyASR در PixelBoard
 
 این فورک از **PixelBoard** موتور سبک و آفلاین تبدیل صوت به متن [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr) (دارای مجوز Apache-2.0) را مستقیماً به کیبورد Gboard پچ‌شده اضافه می‌کند.
@@ -19,50 +21,92 @@
 
 ## معماری فنی
 
+</div>
+
+<div dir="ltr">
+
 ```text
 tinyasr-jni/
-├── vendor/tinyasr/              # سورس Rust بدون وابستگی خارجی (dkaraush/tinyasr)
-├── jni/tinyasr_jni.c            # پل JNI با پین‌کردن هسته‌های پرقدرت (big cores) و ساعت یکنواخت
-├── build-android.ps1            # اسکریپت کامپایل libtinyasr_jni.so در ویندوز
-└── build-android.sh             # اسکریپت کامپایل libtinyasr_jni.so در لینوکس/مک و CI
+├── vendor/tinyasr/              # Zero-dependency Rust source (dkaraush/tinyasr)
+├── jni/tinyasr_jni.c            # JNI bridge with big-core pinning & monotonic clock
+├── build-android.ps1            # Windows build script for libtinyasr_jni.so
+└── build-android.sh             # Linux/macOS/CI build script for libtinyasr_jni.so
 
 tools/
-├── fetch_tinyasr_models.py      # دریافت و اعتبارسنجی مدل‌های پیش‌فرض در زمان بیلد
-└── sanitize_apk_resources.py    # تضمین ذخیره غیرفشرده (ZIP_STORED) فایل‌های .so و zipalign -P 16
+├── fetch_tinyasr_models.py      # Build-time fetcher & validator for bundled models
+└── sanitize_apk_resources.py    # Enforces ZIP_STORED on lib/**/*.so + zipalign -P 16
 
 pixelboard-patches/
 ├── extensions/extension/.../tinyasr/
-│   ├── TinyAsrNative.java       # لایه JNI ایمن با قابلیت تست واحد
-│   ├── TinyAsrModelCatalog.java # کاتالوگ ۷۵ زبان و نرمال‌سازی تگ‌های BCP-47
-│   ├── TinyAsrSettings.java     # تنظیمات درون‌فرآیندی بدون نیاز به ری‌استارت
-│   ├── TinyAsrEventParser.java  # پارسر رویدادهای JSON (commit / partial / replace / eou)
-│   ├── TinyAsrModelStorage.java # استخراج اتمیک از assets، دانلودر با Fallback و ایمپورت محلی
-│   ├── TinyAsrEngine.java       # ضبط صوت ۱۶ کیلوهرتز، صف صوتی، کش مدل و آزادسازی خودکار رم
-│   ├── TinyAsrVoiceOverlay.java # نوار صوتی شناور Material 3 هماهنگ با تم تاریک/روشن و RTL
-│   ├── TinyAsrRuntime.java      # نقاط اتصال بایت‌کد (LatinIME + SoftKeyboardView) و InputConnection
-│   └── TinyAsrSettingsFeature.java # صفحه کامل تنظیمات و مدیریت مدل‌ها
+│   ├── TinyAsrNative.java          # Safe JNI wrapper with unit-testable boundary
+│   ├── TinyAsrModelCatalog.java    # 75-language catalog & BCP-47 tag normalization
+│   ├── TinyAsrSettings.java        # In-process preferences (no restart required)
+│   ├── TinyAsrEventParser.java     # JSON event parser (commit / partial / replace / eou)
+│   ├── TinyAsrModelStorage.java    # Atomic asset extraction, fallback downloader & local import
+│   ├── TinyAsrEngine.java          # 16 kHz AudioRecord, audio queue, model cache & idle eviction
+│   ├── TinyAsrEditorSession.java   # Verified common-prefix diffing (prevents duplicate partials)
+│   ├── TinyAsrVoiceOverlay.java    # Material 3 floating voice bar (Dark/Light & RTL aware)
+│   ├── TinyAsrRuntime.java         # Bytecode hook entrypoints (LatinIME + SoftKeyboardView)
+│   └── TinyAsrSettingsFeature.java # Full TinyASR settings & 75-language model manager screen
 └── patches/.../features/tinyasr/
-    ├── GboardTinyAsrBytecodePatch.kt # هوک‌های مستقل از نسخه روی LatinIME و SoftKeyboardView
-    └── GboardTinyAsrResourcePatch.kt # تزریق libtinyasr_jni.so، مدل‌های assets و مجوزها
+    ├── GboardTinyAsrBytecodePatch.kt # Version-agnostic LatinIME & SoftKeyboardView hooks
+    └── GboardTinyAsrResourcePatch.kt # Injects libtinyasr_jni.so, model assets & permissions
 ```
+
+</div>
+
+<div dir="rtl">
 
 ## راهنمای بیلد محلی
 
 ### ویندوز (PowerShell)
-```powershell
-# ساخت libtinyasr_jni.so، دریافت مدل‌های پایه، اجرای تست‌ها و تولید patches/PixelBoard.mpp
-.\build.ps1 -Rebuild
 
-# تولید APK نهایی با ارائه فایل پایه Gboard 18.8.4 arm64-v8a (.apk یا .apkm)
+برای ساخت `libtinyasr_jni.so`، دریافت مدل‌های پایه، اجرای تست‌ها و تولید `patches/PixelBoard.mpp`:
+
+</div>
+
+<div dir="ltr">
+
+```powershell
+.\build.ps1 -Rebuild
+```
+
+</div>
+
+<div dir="rtl">
+
+برای تولید APK نهایی با ارائه فایل پایه Gboard `arm64-v8a` (`.apk` یا `.apkm`):
+
+</div>
+
+<div dir="ltr">
+
+```powershell
 .\build.ps1 -Rebuild -InputApk "input\gboard-18.8.4.apkm"
 ```
 
+</div>
+
+<div dir="rtl">
+
 ### لینوکس / macOS
+
+</div>
+
+<div dir="ltr">
+
 ```bash
 ./build.sh --rebuild "/path/to/gboard-18.8.4.apkm"
 ```
 
+</div>
+
+<div dir="rtl">
+
 ## مجوزها و قدردانی
+
 - کد پچ‌های PixelBoard تحت مجوز **GNU GPLv3** منتشر شده است.
 - موتور و مدل‌های **tinyasr** اثر [@dkaraush](https://github.com/dkaraush/tinyasr) تحت مجوز **Apache License 2.0** هستند.
 - تشخیص فعالیت گفتار از **Silero VAD** (مجوز MIT) استفاده می‌کند.
+
+</div>
