@@ -482,6 +482,9 @@ public final class TinyAsrModelStorage {
             return null;
         }
         String name = rawName.trim();
+        if (name.contains("..") || name.indexOf('\0') >= 0) {
+            return null;
+        }
         int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
         if (slash >= 0) {
             name = name.substring(slash + 1);
@@ -492,7 +495,7 @@ public final class TinyAsrModelStorage {
         if (!name.endsWith(".tzf")) {
             return null;
         }
-        if (name.contains("..") || name.indexOf('\0') >= 0 || name.length() > 96) {
+        if (name.isEmpty() || name.length() > 96) {
             return null;
         }
         for (int i = 0; i < name.length(); i++) {
