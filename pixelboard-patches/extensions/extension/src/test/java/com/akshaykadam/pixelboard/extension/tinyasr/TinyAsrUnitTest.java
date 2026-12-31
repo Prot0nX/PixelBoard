@@ -1,5 +1,6 @@
 package com.akshaykadam.pixelboard.extension.tinyasr;
 
+import android.text.Editable;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.InputConnection;
 import android.widget.EditText;
@@ -27,6 +28,11 @@ public final class TinyAsrUnitTest {
         // Simulate a hostile editor (like Telegram / Samsung Notes) that ignores/drops composing spans
         // whenever spaces or punctuation are typed.
         InputConnection hostileIc = new BaseInputConnection(editText, true) {
+            @Override
+            public Editable getEditable() {
+                return editText.getText();
+            }
+
             @Override
             public boolean setComposingText(CharSequence text, int newCursorPosition) {
                 finishComposingText();
