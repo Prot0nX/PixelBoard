@@ -8,7 +8,6 @@ import android.widget.EditText;
 
 import com.akshaykadam.pixelboard.extension.settings.GboardPatchesSettingsActivity;
 import com.akshaykadam.pixelboard.extension.settings.GboardPatchesSettingsContract;
-import com.sun.net.httpserver.HttpServer;
 
 import org.junit.After;
 import org.junit.Assert;
@@ -18,18 +17,23 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
-import java.net.InetSocketAddress;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.GZIPOutputStream;
@@ -272,57 +276,75 @@ public final class TinyAsrUnitTest {
         AtomicBoolean sawRangeHeader = new AtomicBoolean(false);
         AtomicInteger requestCount = new AtomicInteger(0);
         AtomicBoolean serveTampered = new AtomicBoolean(false);
+        AtomicBoolean serverRunning = new AtomicBoolean(true);
 
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/models/test.tzf.gz", exchange -> {
-            requestCount.incrementAndGet();
-            byte[] data = gzBytes;
-            if (serveTampered.get()) {
-                data = Arrays.copyOf(gzBytes, gzBytes.length);
-                data[data.length / 2] ^= 0x5A;
-            }
-            String range = exchange.getRequestHeaders().getFirst("Range");
-            long start = 0L;
-            if (range != null && range.startsWith("bytes=")) {
-                sawRangeHeader.set(true);
-                String spec = range.substring("bytes=".length()).split("-")[0];
-                start = Long.parseLong(spec);
-            }
-            exchange.getResponseHeaders().set("ETag", "\"test-etag-v1\"");
-            if (start > 0L && start < data.length) {
-                int len = (int) (data.length - start);
-                exchange.getResponseHeaders().set(
-                        "Content-Range", "bytes " + start + "-" + (data.length - 1) + "/" + data.length);
-                exchange.sendResponseHeaders(206, len);
-                try (OutputStream out = exchange.getResponseBody()) {
-                    out.write(data, (int) start, len);
-                }
-            } else {
-                // On first full request, write in small chunks so pause stops cleanly mid-stream.
-                exchange.sendResponseHeaders(200, data.length);
-                try (OutputStream out = exchange.getResponseBody()) {
-                    int pos = 0;
-                    while (pos < data.length) {
-                        int step = Math.min(4096, data.length - pos);
-                        out.write(data, pos, step);
-                        out.flush();
-                        pos += step;
-                        try {
-                            Thread.sleep(2);
-                        } catch (InterruptedException ignored) {
+        ServerSocket server = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
+        Thread serverThread = new Thread(() -> {
+            while (serverRunning.get()) {
+                try (Socket socket = server.accept()) {
+                    requestCount.incrementAndGet();
+                    BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+                    String line;
+                    long start = 0L;
+                    while ((line = reader.readLine()) != null && !line.isEmpty()) {
+                        if (line.toLowerCase(Locale.ROOT).startsWith("range:")) {
+                            sawRangeHeader.set(true);
+                            int eq = line.indexOf("bytes=");
+                            if (eq >= 0) {
+                                String spec = line.substring(eq + "bytes=".length()).split("-")[0].trim();
+                                start = Long.parseLong(spec);
+                            }
                         }
                     }
+                    byte[] data = gzBytes;
+                    if (serveTampered.get()) {
+                        data = Arrays.copyOf(gzBytes, gzBytes.length);
+                        data[data.length / 2] ^= 0x5A;
+                    }
+                    OutputStream out = socket.getOutputStream();
+                    if (start > 0L && start < data.length) {
+                        int len = (int) (data.length - start);
+                        String headers = "HTTP/1.1 206 Partial Content\r\n"
+                                + "ETag: \"test-etag-v1\"\r\n"
+                                + "Content-Range: bytes " + start + "-" + (data.length - 1) + "/" + data.length + "\r\n"
+                                + "Content-Length: " + len + "\r\n"
+                                + "Connection: close\r\n\r\n";
+                        out.write(headers.getBytes(StandardCharsets.US_ASCII));
+                        out.write(data, (int) start, len);
+                        out.flush();
+                    } else {
+                        String headers = "HTTP/1.1 200 OK\r\n"
+                                + "ETag: \"test-etag-v1\"\r\n"
+                                + "Content-Length: " + data.length + "\r\n"
+                                + "Connection: close\r\n\r\n";
+                        out.write(headers.getBytes(StandardCharsets.US_ASCII));
+                        int pos = 0;
+                        while (pos < data.length) {
+                            int step = Math.min(4096, data.length - pos);
+                            out.write(data, pos, step);
+                            out.flush();
+                            pos += step;
+                            try {
+                                Thread.sleep(2);
+                            } catch (InterruptedException ignored) {
+                            }
+                        }
+                    }
+                } catch (IOException ignored) {
+                    // Expected when client pauses mid-stream or server closes on teardown.
                 }
             }
-        });
-        server.start();
+        }, "TinyAsrRangeTestServer");
+        serverThread.setDaemon(true);
+        serverThread.start();
 
         File tempDir = new File(RuntimeEnvironment.getApplication().getCacheDir(),
                 "tinyasr-range-test-" + System.nanoTime());
         Assert.assertTrue(tempDir.mkdirs());
         File target = new File(tempDir, "test.tzf");
         File partFile = new File(tempDir, ".test.tzf.gz.part");
-        String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/models/test.tzf.gz";
+        String url = "http://127.0.0.1:" + server.getLocalPort() + "/models/test.tzf.gz";
 
         try {
             // Pass 1: Pause right after receiving first bytes.
@@ -384,7 +406,11 @@ public final class TinyAsrUnitTest {
                 Assert.assertFalse(partFile.exists());
             }
         } finally {
-            server.stop(0);
+            serverRunning.set(false);
+            try {
+                server.close();
+            } catch (IOException ignored) {
+            }
             File[] files = tempDir.listFiles();
             if (files != null) {
                 for (File f : files) {
