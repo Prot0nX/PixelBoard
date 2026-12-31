@@ -102,7 +102,27 @@ if (-not $InputApk -or -not (Test-Path $InputApk)) {
     exit 0
 }
 
-$JavaBin = (Get-Command java -ErrorAction Stop).Source
+# Prefer OpenJDK / Android Studio JBR over Oracle JDK so shaded BouncyCastle JCE works in patcher.jar.
+$JavaBin = $null
+$javaCandidates = @(
+    $(if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME "bin\java.exe" }),
+    "C:\Program Files\Android\Android Studio\jbr\bin\java.exe",
+    (Get-ChildItem "C:\Program Files\Eclipse Adoptium\*\bin\java.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName),
+    (Get-ChildItem "C:\Program Files\Microsoft\jdk-*\bin\java.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName),
+    (Get-Command java -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
+) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+
+foreach ($candidate in $javaCandidates) {
+    $verOut = (& $candidate -version 2>&1) -join " "
+    if ($verOut -match 'OpenJDK' -or -not $JavaBin) {
+        $JavaBin = $candidate
+        if ($verOut -match 'OpenJDK') { break }
+    }
+}
+if (-not $JavaBin) {
+    throw "Java 21+ (OpenJDK / Android Studio JBR) is required."
+}
+Write-Host "Using Java: $JavaBin"
 $KeytoolBin = Join-Path (Split-Path -Parent $JavaBin) "keytool.exe"
 if (-not (Test-Path $KeytoolBin)) {
     $KeytoolBin = (Get-Command keytool -ErrorAction Stop).Source
