@@ -12,7 +12,8 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Thread-safe JNI binding for {@code libtinyasr_jni.so} wrapping {@code tinyasr.h}.
+ * Thread-safe JNI binding for {@code libtinyasr_jni.so} wrapping {@code tinyasr.h}
+ * and {@code tinylid.h}.
  *
  * <p>Degrades gracefully when the native library is unavailable on an unsupported ABI
  * or during JVM unit tests.</p>
@@ -37,6 +38,17 @@ public final class TinyAsrNative {
         String sessionPush(long sessionHandle, float[] pcm, int length);
         String sessionFinish(long sessionHandle);
         void sessionFree(long sessionHandle);
+
+        default long lidLoadFile(String lidPath, String vadPath, int threads, String[] errOut) {
+            return 0L;
+        }
+
+        default String lidDetect(long lidHandle, float[] pcm, int length, String candidatesCsv, float[] probOut) {
+            return null;
+        }
+
+        default void lidFree(long lidHandle) {
+        }
     }
 
     // ===== STATE =====
@@ -120,6 +132,19 @@ public final class TinyAsrNative {
     private static native String nativeSessionPush(long sessionHandle, float[] pcm, int length);
     private static native String nativeSessionFinish(long sessionHandle);
     private static native void nativeSessionFree(long sessionHandle);
+
+    private static native long nativeLidLoadFile(
+            String lidPath,
+            String vadPath,
+            int threads,
+            String[] errOut);
+    private static native String nativeLidDetect(
+            long lidHandle,
+            float[] pcm,
+            int length,
+            String candidates,
+            float[] probOut);
+    private static native void nativeLidFree(long lidHandle);
 
     // ===== DEFAULT JNI BRIDGE =====
     private static final class JniBridge implements Bridge {
@@ -218,25 +243,50 @@ public final class TinyAsrNative {
         @Override
         public String sessionPush(long sessionHandle, float[] pcm, int length) {
             if (sessionHandle == 0L || pcm == null || length <= 0 || !ensureLoaded()) {
-                return "[]";
+                return null;
             }
-            String result = nativeSessionPush(sessionHandle, pcm, length);
-            return result != null ? result : "[]";
+            return nativeSessionPush(sessionHandle, pcm, length);
         }
 
         @Override
         public String sessionFinish(long sessionHandle) {
             if (sessionHandle == 0L || !ensureLoaded()) {
-                return "[]";
+                return null;
             }
-            String result = nativeSessionFinish(sessionHandle);
-            return result != null ? result : "[]";
+            return nativeSessionFinish(sessionHandle);
         }
 
         @Override
         public void sessionFree(long sessionHandle) {
             if (sessionHandle != 0L && ensureLoaded()) {
                 nativeSessionFree(sessionHandle);
+            }
+        }
+
+        @Override
+        public long lidLoadFile(String lidPath, String vadPath, int threads, String[] errOut) {
+            if (lidPath == null || lidPath.isEmpty() || !ensureLoaded()) {
+                if (errOut != null && errOut.length > 0) {
+                    errOut[0] = nativeLoadError != null ? nativeLoadError : "Native library unavailable";
+                }
+                return 0L;
+            }
+            return nativeLidLoadFile(lidPath, vadPath, threads, errOut);
+        }
+
+        @Override
+        public String lidDetect(
+                long lidHandle, float[] pcm, int length, String candidatesCsv, float[] probOut) {
+            if (lidHandle == 0L || pcm == null || length <= 0 || !ensureLoaded()) {
+                return null;
+            }
+            return nativeLidDetect(lidHandle, pcm, length, candidatesCsv, probOut);
+        }
+
+        @Override
+        public void lidFree(long lidHandle) {
+            if (lidHandle != 0L && ensureLoaded()) {
+                nativeLidFree(lidHandle);
             }
         }
     }

@@ -4,11 +4,14 @@
     Windows automated build & patch script for PixelBoard with TinyASR offline voice support.
 .EXAMPLE
     .\build.ps1 -Rebuild
+    .\build.ps1 -Rebuild -Slim
     .\build.ps1 -Rebuild -InputApk "input\gboard-18.8.4.apkm"
+    .\build.ps1 -Slim -MppFile "output\PixelBoard-TinyASR-Slim-1.4.3.mpp" -InputApk "input\gboard.apkm"
 #>
 param(
     [switch]$Rebuild,
     [switch]$RebuildNative,
+    [switch]$Slim,
     [switch]$SkipTests,
     [string]$InputApk = "",
     [string]$MppFile = ""
@@ -25,15 +28,16 @@ if (-not $env:ANDROID_HOME) {
     }
 }
 
+$ProfileName = if ($Slim) { "slim" } else { "full" }
+$ArtifactTag = if ($Slim) { "PixelBoard-TinyASR-Slim" } else { "PixelBoard-TinyASR" }
+
 $NativeSo = Join-Path $ScriptDir "pixelboard-patches\patches\src\main\resources\tinyasr\lib\arm64-v8a\libtinyasr_jni.so"
 $ModelManifest = Join-Path $ScriptDir "pixelboard-patches\patches\src\main\resources\tinyasr\models\manifest.json"
 $versionLine = Select-String -Path "pixelboard-patches\gradle.properties" -Pattern "^version\s*=" | Select-Object -First 1
 $PatchVersion = ($versionLine.Line -split "=", 2)[1].Trim()
-$TinyAsrMppPath = Join-Path $ScriptDir "output\PixelBoard-TinyASR-$PatchVersion.mpp"
+$TinyAsrMppPath = Join-Path $ScriptDir "output\$ArtifactTag-$PatchVersion.mpp"
 $MppPath = if ($MppFile) {
     $MppFile
-} elseif (-not $Rebuild -and (Test-Path $TinyAsrMppPath)) {
-    $TinyAsrMppPath
 } else {
     $TinyAsrMppPath
 }
@@ -43,11 +47,9 @@ if ($Rebuild -or -not (Test-Path $MppPath)) {
         Write-Host "=== Building TinyASR Native JNI Library (arm64-v8a) ==="
         & .\tinyasr-jni\build-android.ps1
     }
-    if (-not (Test-Path $ModelManifest)) {
-        Write-Host "=== Fetching Default Bundled TinyASR Models ==="
-        python .\tools\fetch_tinyasr_models.py
-        if ($LASTEXITCODE -ne 0) { throw "Failed to fetch TinyASR models" }
-    }
+    Write-Host "=== Fetching TinyASR Bundled Models (profile=$ProfileName) ==="
+    python .\tools\fetch_tinyasr_models.py --profile $ProfileName
+    if ($LASTEXITCODE -ne 0) { throw "Failed to fetch TinyASR models" }
 
     if (-not $env:GITHUB_TOKEN -and (Get-Command gh -ErrorAction SilentlyContinue)) {
         $token = (gh auth token 2>$null)
@@ -63,11 +65,11 @@ if ($Rebuild -or -not (Test-Path $MppPath)) {
     try {
         if (-not $SkipTests) {
             Write-Host "=== Running PixelBoard Gradle Tests ==="
-            & .\gradlew.bat test
+            & .\gradlew.bat test "-PtinyasrProfile=$ProfileName"
             if ($LASTEXITCODE -ne 0) { throw "Gradle tests failed" }
         }
-        Write-Host "=== Compiling PixelBoard Patch Bundle (.mpp) ==="
-        & .\gradlew.bat :patches:buildAndroid
+        Write-Host "=== Compiling PixelBoard Patch Bundle (.mpp, profile=$ProfileName) ==="
+        & .\gradlew.bat :patches:buildAndroid "-PtinyasrProfile=$ProfileName"
         if ($LASTEXITCODE -ne 0) { throw "Gradle :patches:buildAndroid failed" }
     } finally {
         Pop-Location
@@ -98,7 +100,7 @@ if (-not $InputApk) {
 }
 
 if (-not $InputApk -or -not (Test-Path $InputApk)) {
-    Write-Host "Note: No stock Gboard APK/APKM found in input\. Patch bundle (.mpp) is ready; pass -InputApk <path> to build PixelBoard.apk."
+    Write-Host "Note: No stock Gboard APK/APKM found in input\. Patch bundle (.mpp) is ready; pass -InputApk <path> to build APK."
     exit 0
 }
 
@@ -192,7 +194,7 @@ with open(r'$StageOptions', 'w', encoding='utf-8') as f:
     $StageApk = Join-Path $StageDir "PixelBoard.apk"
     $StageResult = Join-Path $StageDir "patching-result.json"
 
-    Write-Host "=== Patching $ResolvedInput ==="
+    Write-Host "=== Patching $ResolvedInput (profile=$ProfileName, patches=$MppPath) ==="
     & $JavaBin "-Dpixelboard.includeUpdater=false" -jar tools\patcher.jar patch `
         "--patches=$MppPath" `
         "--options-file=$StageOptions" `
@@ -214,12 +216,14 @@ with open(r'$StageOptions', 'w', encoding='utf-8') as f:
     python tools\sanitize_apk_resources.py $StageApk $ResolvedInput $KeystorePath
     if ($LASTEXITCODE -ne 0) { throw "sanitize_apk_resources.py failed" }
 
-    Move-Item -Force $StageApk "output\PixelBoard.apk"
-    Move-Item -Force $StageResult "output\patching-result.json"
-    if ($PatchVersion) {
-        Copy-Item -Force "output\PixelBoard.apk" "output\PixelBoard-$PatchVersion.apk"
+    $FinalApk = "output\$ArtifactTag-$PatchVersion.apk"
+    Move-Item -Force $StageApk $FinalApk
+    Move-Item -Force $StageResult "output\patching-result-$ProfileName.json"
+    if (-not $Slim) {
+        Copy-Item -Force $FinalApk "output\PixelBoard.apk"
+        Copy-Item -Force "output\patching-result-$ProfileName.json" "output\patching-result.json"
     }
-    Write-Host "Successfully built output\PixelBoard.apk!"
+    Write-Host "Successfully built $FinalApk!"
 } finally {
     Remove-Item -Recurse -Force $StageDir -ErrorAction SilentlyContinue
 }

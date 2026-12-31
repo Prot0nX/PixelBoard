@@ -3191,8 +3191,8 @@
         <translation locale="fa">پیش‌فرض (GitHub با جایگزین HuggingFace)</translation>
     </string>
     <string name="gboard_patches_tinyasr_mirror_invalid">
-        <translation locale="en">Mirror URL must start with https:// or http://</translation>
-        <translation locale="fa">آدرس میرور باید با https:// یا http:// شروع شود</translation>
+        <translation locale="en">Mirror URL must use https:// (or http:// on a local LAN/localhost address)</translation>
+        <translation locale="fa">آدرس میرور باید با https:// باشد (استفاده از http:// فقط برای شبکه محلی LAN مجاز است)</translation>
     </string>
     <string name="gboard_patches_tinyasr_section_diagnostics">
         <translation locale="en">Permissions &amp; diagnostics</translation>
@@ -3261,5 +3261,113 @@
     <string name="gboard_patches_tinyasr_no_model_toast">
         <translation locale="en">No TinyASR language model installed. Open TinyASR settings to download one.</translation>
         <translation locale="fa">هیچ مدل TinyASR نصب نیست. از تنظیمات پیشرفته مدل زبان را دانلود کنید.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_status_detecting_lang">
+        <translation locale="en">Detecting spoken language…</translation>
+        <translation locale="fa">در حال تشخیص زبان گفتار…</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_language_auto_audio">
+        <translation locale="en">Auto (spoken audio via TinyLID)</translation>
+        <translation locale="fa">خودکار (تشخیص از روی صدا با TinyLID)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_audio_focus_title">
+        <translation locale="en">Background media during dictation</translation>
+        <translation locale="fa">مدیریت صدای پس‌زمینه حین دیکته</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_audio_focus_summary">
+        <translation locale="en">Choose whether playing music or voice notes should duck, pause, or stay unchanged.</translation>
+        <translation locale="fa">انتخاب کنید هنگام فعال شدن میکروفون، صدای مدیا کم شود، مکث کند یا بدون تغییر بماند.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_audio_focus_duck">
+        <translation locale="en">Lower volume (Duck)</translation>
+        <translation locale="fa">کاهش موقت صدا (Duck)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_audio_focus_pause">
+        <translation locale="en">Pause media</translation>
+        <translation locale="fa">مکث کامل مدیا</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_audio_focus_off">
+        <translation locale="en">Do not interrupt</translation>
+        <translation locale="fa">بدون تغییر (خاموش)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_noise_suppression_title">
+        <translation locale="en">Hardware noise suppression</translation>
+        <translation locale="fa">حذف نویز سخت‌افزاری میکروفون</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_noise_suppression_summary">
+        <translation locale="en">Reduce background fan or street noise using the device audio processor when available.</translation>
+        <translation locale="fa">کاهش نویز محیط با پردازشگر صوتی دستگاه در صورت پشتیبانی.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_vocab_title">
+        <translation locale="en">Custom vocabulary (Context biasing)</translation>
+        <translation locale="fa">واژه‌نامه اختصاصی (بهبود دقت اسامی)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_vocab_empty">
+        <translation locale="en">Add names, brands, or technical terms (comma-separated). 100% on-device.</translation>
+        <translation locale="fa">اسامی خاص، برندها یا اصطلاحات تخصصی را با کاما وارد کنید (۱۰۰٪ آفلاین روی دستگاه).</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_download_pause_title">
+        <translation locale="en">Downloading (tap to pause)</translation>
+        <translation locale="fa">در حال دانلود (برای توقف موقت لمس کنید)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_download_paused_title">
+        <translation locale="en">Download paused (tap to resume)</translation>
+        <translation locale="fa">دانلود متوقف شد (برای ادامه لمس کنید)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_download_failed_resume_title">
+        <translation locale="en">Download interrupted (tap to retry/resume)</translation>
+        <translation locale="fa">دانلود نیمه‌کاره ماند (برای ادامه لمس کنید)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_download_cancel_title">
+        <translation locale="en">Cancel &amp; discard partial download</translation>
+        <translation locale="fa">لغو کامل و حذف فایل نیمه‌کاره</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_download_cancel_summary">
+        <translation locale="en">Stop download and remove the temporary .part file.</translation>
+        <translation locale="fa">توقف دانلود و پاک کردن فایل موقت .part از حافظه.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_search_download_title">
+        <translation locale="en">Search &amp; download language (75 languages)</translation>
+        <translation locale="fa">جستجو و دانلود زبان (۷۵ زبان)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_search_download_hint">
+        <translation locale="en">Filter by language name or code (leave blank to browse all)</translation>
+        <translation locale="fa">نام زبان یا کد آن را بنویسید (خالی = نمایش همه ۷۵ زبان)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_search_no_results">
+        <translation locale="en">No matching languages found</translation>
+        <translation locale="fa">هیچ زبانی با این جستجو پیدا نشد</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_tinylid_title">
+        <translation locale="en">Spoken language detector (TinyLID)</translation>
+        <translation locale="fa">تشخیص خودکار زبان گفتار (TinyLID)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_tinylid_not_installed">
+        <translation locale="en">Not installed (~3.7 MB). Tap to download for hands-free auto language detection.</translation>
+        <translation locale="fa">نصب نشده (~۳.۷ مگابایت). برای تشخیص خودکار زبان گفتار لمس و دانلود کنید.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_tinylid_installed">
+        <translation locale="en">Installed — ready for spoken audio language detection. Tap to remove.</translation>
+        <translation locale="fa">نصب‌شده و آماده تشخیص خودکار زبان گفتار. برای حذف لمس کنید.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_restore_persian_title">
+        <translation locale="en">Restore bundled Persian (v2) offline</translation>
+        <translation locale="fa">بازیابی آفلاین مدل فارسی پیش‌فرض (v2)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_restore_persian_summary">
+        <translation locale="en">Re-extract fa.tzf directly from the APK without using mobile data.</translation>
+        <translation locale="fa">استخراج مجدد مدل fa.tzf مستقیماً از داخل APK بدون نیاز به اینترنت.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_restore_persian_done">
+        <translation locale="en">Bundled Persian model restored</translation>
+        <translation locale="fa">مدل فارسی پیش‌فرض بازیابی شد</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_storage_title">
+        <translation locale="en">Offline storage &amp; temp cleanup</translation>
+        <translation locale="fa">فضای ذخیره‌سازی آفلاین و پاک‌سازی موقت</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_storage_cleaned">
+        <translation locale="en">Temporary files cleaned</translation>
+        <translation locale="fa">فایل‌های موقت پاک‌سازی شدند</translation>
     </string>
 </settings-text>

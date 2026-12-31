@@ -15,23 +15,28 @@ import com.akshaykadam.pixelboard.extension.R;
 import com.akshaykadam.pixelboard.extension.settings.GboardPatchesSettingsContract;
 import com.akshaykadam.pixelboard.extension.settings.GboardSettingsText;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * PixelBoard Advanced Settings screen for TinyASR offline speech-to-text:
- * voice engine switching, smart Gboard/Rambler fallback, language selection,
- * decoding & silence parameters, 75-language model downloader, local model
- * import, and live self-diagnostics.
+ * voice engine switching, smart Gboard/Rambler fallback, keyboard & TinyLID
+ * language selection, decoding/silence/audio pipeline controls, custom context
+ * vocabulary, persistent resumable 75-language downloader with search, offline
+ * bundled Persian restore, local model import, storage cleanup, and diagnostics.
  */
 public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContract.Feature {
     // ===== STATE =====
-    private static final ExecutorService IO_EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final ExecutorService IO_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "PixelBoard-TinyASR-SettingsIO");
+        t.setDaemon(true);
+        return t;
+    });
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
 
     private final String entryTitle;
@@ -39,10 +44,14 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
     private final String headerBadge;
     private final String headerSummary;
 
-    private volatile String activeDownloadLabel;
-    private volatile int activeDownloadPercent = -1;
-    private volatile AtomicBoolean activeDownloadCancel;
+    private volatile WeakReference<GboardPatchesSettingsContract.FeatureHost> visibleHostRef =
+            new WeakReference<>(null);
+    private volatile String activeImportLabel;
+    private volatile int activeImportPercent = -1;
     private volatile String lastHealthStatus;
+    private volatile TinyAsrDownloadManager.Status lastToastStatus = TinyAsrDownloadManager.Status.IDLE;
+
+    private final TinyAsrDownloadManager.Listener downloadListener = this::onDownloadStateChanged;
 
     public TinyAsrSettingsFeature(Context context) {
         this.entryTitle = GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_title);
@@ -67,6 +76,56 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
     }
 
     @Override
+    public void onVisible(GboardPatchesSettingsContract.FeatureHost host) {
+        visibleHostRef = new WeakReference<>(host);
+        TinyAsrDownloadManager manager = TinyAsrDownloadManager.getInstance();
+        manager.addListener(downloadListener);
+        if (host != null && host.getContext() != null) {
+            Context app = host.getContext().getApplicationContext() != null
+                    ? host.getContext().getApplicationContext() : host.getContext();
+            IO_EXECUTOR.execute(() -> {
+                manager.syncResumableFromDisk(app);
+                MAIN_HANDLER.post(() -> refreshSafely(host));
+            });
+        }
+    }
+
+    @Override
+    public void onHidden(GboardPatchesSettingsContract.FeatureHost host) {
+        TinyAsrDownloadManager.getInstance().removeListener(downloadListener);
+        visibleHostRef = new WeakReference<>(null);
+    }
+
+    private void onDownloadStateChanged(TinyAsrDownloadManager.DownloadState state) {
+        GboardPatchesSettingsContract.FeatureHost host = visibleHostRef.get();
+        if (host == null || host.getContext() == null) {
+            return;
+        }
+        Context context = host.getContext();
+        if (state.status == TinyAsrDownloadManager.Status.COMPLETED
+                && lastToastStatus != TinyAsrDownloadManager.Status.COMPLETED) {
+            lastToastStatus = state.status;
+            GboardPatchesSettingsContract.showMessage(
+                    host,
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_download_done)
+                            + ": " + state.displayName);
+            TinyAsrDownloadManager.getInstance().clearTerminalStatus();
+        } else if (state.status == TinyAsrDownloadManager.Status.FAILED
+                && lastToastStatus != TinyAsrDownloadManager.Status.FAILED) {
+            lastToastStatus = state.status;
+            GboardPatchesSettingsContract.showMessage(
+                    host,
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_download_failed)
+                            + ": " + state.errorMessage);
+        } else if (state.status == TinyAsrDownloadManager.Status.DOWNLOADING
+                || state.status == TinyAsrDownloadManager.Status.PAUSED
+                || state.status == TinyAsrDownloadManager.Status.IDLE) {
+            lastToastStatus = state.status;
+        }
+        refreshSafely(host);
+    }
+
+    @Override
     public GboardPatchesSettingsContract.Screen buildScreen(
             GboardPatchesSettingsContract.FeatureHost host) {
         if (host == null || host.getContext() == null) {
@@ -81,16 +140,22 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
         int silenceSec = TinyAsrSettings.getSilenceTimeoutSec(context);
         boolean paraEnabled = TinyAsrSettings.isParagraphingEnabled(context);
         boolean lowCpu = TinyAsrSettings.isLowCpuModeEnabled(context);
+        String audioFocusMode = TinyAsrSettings.getAudioFocusMode(context);
+        boolean noiseSuppression = TinyAsrSettings.isNoiseSuppressionEnabled(context);
+        String customVocab = TinyAsrSettings.getCustomVocabulary(context);
         String mirror = TinyAsrSettings.getCustomMirrorUrl(context);
         boolean micPerm = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 == PackageManager.PERMISSION_GRANTED;
 
         List<TinyAsrModelStorage.InstalledModel> installed =
                 TinyAsrModelStorage.listInstalledModels(context);
+        boolean tinyLidInstalled = TinyAsrModelStorage.isTinyLidInstalled(context);
+        TinyAsrDownloadManager.DownloadState dlState = TinyAsrDownloadManager.getInstance().getState();
+        TinyAsrModelStorage.StorageUsage storageUsage = TinyAsrModelStorage.calculateStorageUsage(context);
 
         List<GboardPatchesSettingsContract.Section> sections = new ArrayList<>();
 
-        // Section 1: Engine & Trigger
+        // Section 1: Engine & Language
         List<GboardPatchesSettingsContract.Row> engineRows = new ArrayList<>();
         engineRows.add(new GboardPatchesSettingsContract.SelectorRow(
                 GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_engine_title),
@@ -114,17 +179,15 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
         engineRows.add(new GboardPatchesSettingsContract.SelectorRow(
                 GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_language_title),
                 GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_language_summary),
-                TinyAsrSettings.LANG_AUTO.equals(prefLang)
-                        ? GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_language_auto)
-                        : TinyAsrModelCatalog.displayNameForLanguage(prefLang),
+                formatPreferredLanguage(context, prefLang),
                 tinyAsrSelected,
-                () -> showLanguageDialog(host, context, installed, prefLang)));
+                () -> showLanguageDialog(host, context, installed, prefLang, tinyLidInstalled)));
 
         sections.add(new GboardPatchesSettingsContract.Section(
                 GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_section_engine),
                 engineRows));
 
-        // Section 2: Dictation Quality & Behavior
+        // Section 2: Dictation Quality, Context & Audio Pipeline
         List<GboardPatchesSettingsContract.Row> qualityRows = new ArrayList<>();
         qualityRows.add(new GboardPatchesSettingsContract.SelectorRow(
                 GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_beam_title),
@@ -153,6 +216,31 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
                     refreshSafely(host);
                 }));
 
+        qualityRows.add(new GboardPatchesSettingsContract.SelectorRow(
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_audio_focus_title),
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_audio_focus_summary),
+                formatAudioFocusLabel(context, audioFocusMode),
+                true,
+                () -> showAudioFocusDialog(host, context, audioFocusMode)));
+
+        qualityRows.add(new GboardPatchesSettingsContract.ToggleRow(
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_noise_suppression_title),
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_noise_suppression_summary),
+                true,
+                noiseSuppression,
+                value -> {
+                    TinyAsrSettings.setNoiseSuppressionEnabled(context, value);
+                    refreshSafely(host);
+                }));
+
+        qualityRows.add(new GboardPatchesSettingsContract.CommandRow(
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_vocab_title),
+                customVocab.isEmpty()
+                        ? GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_vocab_empty)
+                        : truncatePreview(customVocab, 96),
+                true,
+                () -> showCustomVocabularyDialog(host, context, customVocab)));
+
         qualityRows.add(new GboardPatchesSettingsContract.ToggleRow(
                 GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_low_cpu_title),
                 GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_low_cpu_summary),
@@ -167,22 +255,51 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
                 GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_section_quality),
                 qualityRows));
 
-        // Section 3: Offline Models (75 Languages)
+        // Section 3: Offline Models, Persistent Resumable Downloader & Storage
         List<GboardPatchesSettingsContract.Row> modelRows = new ArrayList<>();
-        if (activeDownloadLabel != null) {
-            String dlSummary = activeDownloadPercent >= 0
-                    ? activeDownloadLabel + " (" + activeDownloadPercent + "%)"
-                    : activeDownloadLabel;
+        boolean busyTransfer = dlState.isActive() || activeImportLabel != null;
+
+        if (dlState.isActive()) {
+            String dlSummary = formatDownloadSummary(dlState);
             modelRows.add(new GboardPatchesSettingsContract.CommandRow(
-                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_download_in_progress),
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_download_pause_title),
                     dlSummary,
                     true,
+                    () -> TinyAsrDownloadManager.getInstance().pause()));
+            modelRows.add(new GboardPatchesSettingsContract.CommandRow(
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_download_cancel_title),
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_download_cancel_summary),
+                    true,
+                    () -> TinyAsrDownloadManager.getInstance().cancel(context)));
+        } else if (dlState.isResumable()) {
+            String title = dlState.status == TinyAsrDownloadManager.Status.FAILED
+                    ? GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_download_failed_resume_title)
+                    : GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_download_paused_title);
+            String summary = formatDownloadSummary(dlState);
+            if (!dlState.errorMessage.isEmpty()) {
+                summary = summary + " — " + dlState.errorMessage;
+            }
+            modelRows.add(new GboardPatchesSettingsContract.PrimaryCommandRow(
+                    title,
+                    summary,
+                    true,
+                    () -> TinyAsrDownloadManager.getInstance().resume(context)));
+            modelRows.add(new GboardPatchesSettingsContract.CommandRow(
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_download_cancel_title),
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_download_cancel_summary),
+                    true,
                     () -> {
-                        AtomicBoolean cancel = activeDownloadCancel;
-                        if (cancel != null) {
-                            cancel.set(true);
-                        }
+                        TinyAsrDownloadManager.getInstance().cancel(context);
+                        refreshSafely(host);
                     }));
+        } else if (activeImportLabel != null) {
+            String impSummary = activeImportPercent >= 0
+                    ? activeImportLabel + " (" + activeImportPercent + "%)"
+                    : activeImportLabel;
+            modelRows.add(new GboardPatchesSettingsContract.DetailRow(
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_import_title),
+                    impSummary,
+                    true));
         }
 
         if (installed.isEmpty()) {
@@ -209,16 +326,49 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
             }
         }
 
+        // Offline restore row when bundled Persian asset exists in Full APK but was deleted from storage.
+        if (!TinyAsrModelStorage.isModelInstalled(context, TinyAsrModelCatalog.DEFAULT_BUNDLED_MODEL_FILE)
+                && TinyAsrModelStorage.hasBundledModelAsset(context, TinyAsrModelCatalog.DEFAULT_BUNDLED_MODEL_FILE)) {
+            modelRows.add(new GboardPatchesSettingsContract.PrimaryCommandRow(
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_restore_persian_title),
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_restore_persian_summary),
+                    !busyTransfer,
+                    () -> restoreBundledPersianOffline(host, context)));
+        }
+
         modelRows.add(new GboardPatchesSettingsContract.CommandRow(
-                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_download_title),
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_search_download_title),
                 GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_download_summary),
-                activeDownloadLabel == null,
-                () -> showDownloadCatalogDialog(host, context)));
+                !busyTransfer,
+                () -> showSearchOrBrowseCatalogDialog(host, context)));
+
+        if (tinyLidInstalled) {
+            modelRows.add(new GboardPatchesSettingsContract.DangerRow(
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_tinylid_title),
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_tinylid_installed),
+                    !busyTransfer,
+                    () -> {
+                        TinyAsrEngine.getInstance().invalidateCachedModel();
+                        TinyAsrModelStorage.deleteTinyLidModel(context);
+                        if (TinyAsrSettings.isAudioLanguageAutoDetectEnabled(context)) {
+                            TinyAsrSettings.setPreferredLanguage(context, TinyAsrSettings.LANG_AUTO);
+                        }
+                        refreshSafely(host);
+                    },
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_delete_confirm_title),
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_delete_confirm_message)));
+        } else {
+            modelRows.add(new GboardPatchesSettingsContract.CommandRow(
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_tinylid_title),
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_tinylid_not_installed),
+                    !busyTransfer,
+                    () -> TinyAsrDownloadManager.getInstance().startTinyLidDownload(context)));
+        }
 
         modelRows.add(new GboardPatchesSettingsContract.CommandRow(
                 GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_import_title),
                 GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_import_summary),
-                activeDownloadLabel == null,
+                !busyTransfer,
                 () -> startLocalImport(host, context)));
 
         modelRows.add(new GboardPatchesSettingsContract.CommandRow(
@@ -228,6 +378,12 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
                         : mirror,
                 true,
                 () -> showMirrorDialog(host, context, mirror)));
+
+        modelRows.add(new GboardPatchesSettingsContract.CommandRow(
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_storage_title),
+                formatStorageSummary(storageUsage),
+                !busyTransfer,
+                () -> cleanupTempStorage(host, context)));
 
         sections.add(new GboardPatchesSettingsContract.Section(
                 GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_section_models),
@@ -299,11 +455,19 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
             GboardPatchesSettingsContract.FeatureHost host,
             Context context,
             List<TinyAsrModelStorage.InstalledModel> installed,
-            String current) {
+            String current,
+            boolean tinyLidInstalled) {
         List<String> labels = new ArrayList<>();
         List<String> values = new ArrayList<>();
         labels.add(GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_language_auto));
         values.add(TinyAsrSettings.LANG_AUTO);
+
+        String lidLabel = GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_language_auto_audio);
+        if (!tinyLidInstalled) {
+            lidLabel = lidLabel + " (3.7 MB)";
+        }
+        labels.add(lidLabel);
+        values.add(TinyAsrSettings.LANG_AUTO_AUDIO);
 
         for (TinyAsrModelStorage.InstalledModel m : installed) {
             for (String lang : m.languages) {
@@ -323,6 +487,10 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
                 null,
                 chosen -> {
                     TinyAsrSettings.setPreferredLanguage(context, chosen);
+                    if (TinyAsrSettings.LANG_AUTO_AUDIO.equals(chosen)
+                            && !TinyAsrModelStorage.isTinyLidInstalled(context)) {
+                        TinyAsrDownloadManager.getInstance().startTinyLidDownload(context);
+                    }
                     refreshSafely(host);
                 });
     }
@@ -377,12 +545,67 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
                 });
     }
 
-    private void showDownloadCatalogDialog(
+    private void showAudioFocusDialog(
+            GboardPatchesSettingsContract.FeatureHost host, Context context, String currentMode) {
+        String[] labels = {
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_audio_focus_duck),
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_audio_focus_pause),
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_audio_focus_off)
+        };
+        String[] values = {
+                TinyAsrSettings.AUDIO_FOCUS_DUCK,
+                TinyAsrSettings.AUDIO_FOCUS_PAUSE,
+                TinyAsrSettings.AUDIO_FOCUS_OFF
+        };
+        GboardPatchesSettingsContract.showChoiceDialog(
+                host,
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_audio_focus_title),
+                labels,
+                values,
+                currentMode,
+                null,
+                null,
+                chosen -> {
+                    TinyAsrSettings.setAudioFocusMode(context, chosen);
+                    refreshSafely(host);
+                });
+    }
+
+    private void showCustomVocabularyDialog(
+            GboardPatchesSettingsContract.FeatureHost host, Context context, String current) {
+        GboardPatchesSettingsContract.showTextInputDialog(
+                host,
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_vocab_title),
+                "PixelBoard, TinyASR, ...",
+                current,
+                value -> {
+                    TinyAsrSettings.setCustomVocabulary(context, value);
+                    refreshSafely(host);
+                });
+    }
+
+    private void showSearchOrBrowseCatalogDialog(
             GboardPatchesSettingsContract.FeatureHost host, Context context) {
-        List<TinyAsrModelCatalog.ModelSpec> all = TinyAsrModelCatalog.allModels();
-        List<String> labels = new ArrayList<>(all.size());
-        List<String> values = new ArrayList<>(all.size());
-        for (TinyAsrModelCatalog.ModelSpec spec : all) {
+        GboardPatchesSettingsContract.showTextInputDialog(
+                host,
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_search_download_title),
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_search_download_hint),
+                "",
+                query -> showDownloadCatalogDialog(host, context, query));
+    }
+
+    private void showDownloadCatalogDialog(
+            GboardPatchesSettingsContract.FeatureHost host, Context context, String query) {
+        List<TinyAsrModelCatalog.ModelSpec> filtered = TinyAsrModelCatalog.searchModels(query);
+        if (filtered.isEmpty()) {
+            GboardPatchesSettingsContract.showMessage(
+                    host,
+                    GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_search_no_results));
+            return;
+        }
+        List<String> labels = new ArrayList<>(filtered.size());
+        List<String> values = new ArrayList<>(filtered.size());
+        for (TinyAsrModelCatalog.ModelSpec spec : filtered) {
             boolean installed = TinyAsrModelStorage.isModelInstalled(context, spec.fileName);
             String suffix = String.format(Locale.US, " (%.1f MB%s)",
                     spec.downloadMb, installed ? " ✓" : "");
@@ -400,56 +623,41 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
                 chosenFile -> {
                     TinyAsrModelCatalog.ModelSpec spec = TinyAsrModelCatalog.findByFileName(chosenFile);
                     if (spec != null) {
-                        startModelDownload(host, context, spec);
+                        TinyAsrDownloadManager.getInstance().startCatalogDownload(context, spec);
+                        refreshSafely(host);
                     }
                 });
     }
 
-    private void startModelDownload(
-            GboardPatchesSettingsContract.FeatureHost host,
-            Context context,
-            TinyAsrModelCatalog.ModelSpec spec) {
-        AtomicBoolean cancelled = new AtomicBoolean(false);
-        activeDownloadCancel = cancelled;
-        activeDownloadLabel = spec.displayName;
-        activeDownloadPercent = 0;
-        refreshSafely(host);
-
-        Context appContext = context.getApplicationContext() != null
+    private void restoreBundledPersianOffline(
+            GboardPatchesSettingsContract.FeatureHost host, Context context) {
+        Context app = context.getApplicationContext() != null
                 ? context.getApplicationContext() : context;
         IO_EXECUTOR.execute(() -> {
-            try {
-                TinyAsrModelStorage.downloadCatalogModel(
-                        appContext,
-                        spec,
-                        (pct, status) -> {
-                            activeDownloadPercent = pct;
-                            activeDownloadLabel = spec.displayName + " — " + status;
-                            MAIN_HANDLER.post(() -> refreshSafely(host));
-                        },
-                        cancelled);
-                MAIN_HANDLER.post(() -> {
-                    activeDownloadLabel = null;
-                    activeDownloadPercent = -1;
-                    activeDownloadCancel = null;
+            boolean ok = TinyAsrModelStorage.restoreBundledDefaultModel(app);
+            MAIN_HANDLER.post(() -> {
+                if (ok) {
                     GboardPatchesSettingsContract.showMessage(
                             host,
-                            GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_download_done)
-                                    + ": " + spec.displayName);
-                    refreshSafely(host);
-                });
-            } catch (Throwable err) {
-                MAIN_HANDLER.post(() -> {
-                    activeDownloadLabel = null;
-                    activeDownloadPercent = -1;
-                    activeDownloadCancel = null;
-                    GboardPatchesSettingsContract.showMessage(
-                            host,
-                            GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_download_failed)
-                                    + ": " + err.getMessage());
-                    refreshSafely(host);
-                });
-            }
+                            GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_restore_persian_done));
+                }
+                refreshSafely(host);
+            });
+        });
+    }
+
+    private void cleanupTempStorage(GboardPatchesSettingsContract.FeatureHost host, Context context) {
+        Context app = context.getApplicationContext() != null
+                ? context.getApplicationContext() : context;
+        IO_EXECUTOR.execute(() -> {
+            long freed = TinyAsrModelStorage.cleanupTemporaryFiles(app);
+            TinyAsrDownloadManager.getInstance().clearTerminalStatus();
+            MAIN_HANDLER.post(() -> {
+                String msg = GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_storage_cleaned)
+                        + String.format(Locale.US, " (%.1f MB)", freed / (1024f * 1024f));
+                GboardPatchesSettingsContract.showMessage(host, msg);
+                refreshSafely(host);
+            });
         });
     }
 
@@ -468,8 +676,8 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
         if (uri == null) {
             return;
         }
-        activeDownloadLabel = displayName != null ? displayName : "Importing...";
-        activeDownloadPercent = 5;
+        activeImportLabel = displayName != null ? displayName : "Importing...";
+        activeImportPercent = 5;
         refreshSafely(host);
 
         Context appContext = context.getApplicationContext() != null
@@ -480,13 +688,13 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
                         appContext,
                         uri,
                         displayName,
-                        (pct, status) -> {
-                            activeDownloadPercent = pct;
+                        (pct, downloaded, total, status) -> {
+                            activeImportPercent = pct;
                             MAIN_HANDLER.post(() -> refreshSafely(host));
                         });
                 MAIN_HANDLER.post(() -> {
-                    activeDownloadLabel = null;
-                    activeDownloadPercent = -1;
+                    activeImportLabel = null;
+                    activeImportPercent = -1;
                     GboardPatchesSettingsContract.showMessage(
                             host,
                             GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_import_done)
@@ -495,8 +703,8 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
                 });
             } catch (Throwable err) {
                 MAIN_HANDLER.post(() -> {
-                    activeDownloadLabel = null;
-                    activeDownloadPercent = -1;
+                    activeImportLabel = null;
+                    activeImportPercent = -1;
                     GboardPatchesSettingsContract.showMessage(
                             host,
                             GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_import_failed)
@@ -542,6 +750,60 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
             GboardPatchesSettingsContract.showMessage(host, lastHealthStatus);
             refreshSafely(host);
         });
+    }
+
+    // ===== FORMATTERS =====
+    private static String formatPreferredLanguage(Context context, String prefLang) {
+        if (TinyAsrSettings.LANG_AUTO.equals(prefLang)) {
+            return GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_language_auto);
+        }
+        if (TinyAsrSettings.LANG_AUTO_AUDIO.equals(prefLang)) {
+            return GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_language_auto_audio);
+        }
+        return TinyAsrModelCatalog.displayNameForLanguage(prefLang);
+    }
+
+    private static String formatAudioFocusLabel(Context context, String mode) {
+        if (TinyAsrSettings.AUDIO_FOCUS_PAUSE.equals(mode)) {
+            return GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_audio_focus_pause);
+        }
+        if (TinyAsrSettings.AUDIO_FOCUS_OFF.equals(mode)) {
+            return GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_audio_focus_off);
+        }
+        return GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_audio_focus_duck);
+    }
+
+    private static String formatDownloadSummary(TinyAsrDownloadManager.DownloadState state) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(state.displayName);
+        if (state.percent >= 0) {
+            sb.append(" (").append(state.percent).append("%)");
+        }
+        if (state.detail != null && !state.detail.isEmpty()) {
+            sb.append(" • ").append(state.detail);
+        } else if (state.downloadedBytes > 0L && state.totalBytes > 0L) {
+            sb.append(String.format(Locale.US, " • %.1f / %.1f MB",
+                    state.downloadedBytes / (1024f * 1024f),
+                    state.totalBytes / (1024f * 1024f)));
+        }
+        return sb.toString();
+    }
+
+    private static String formatStorageSummary(TinyAsrModelStorage.StorageUsage usage) {
+        float totalMb = usage.totalBytes() / (1024f * 1024f);
+        float modelsMb = usage.modelsBytes / (1024f * 1024f);
+        float supportMb = usage.supportBytes / (1024f * 1024f);
+        float tempMb = usage.tempBytes / (1024f * 1024f);
+        return String.format(Locale.US,
+                "%.1f MB (Models: %.1f MB • VAD/LID/Para: %.1f MB • Temp: %.1f MB)",
+                totalMb, modelsMb, supportMb, tempMb);
+    }
+
+    private static String truncatePreview(String value, int maxLen) {
+        if (value == null || value.length() <= maxLen) {
+            return value == null ? "" : value;
+        }
+        return value.substring(0, maxLen) + "…";
     }
 
     private static String formatSilenceValue(Context context, int seconds) {

@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    name: Build & Test
+    name: Build & Test (Full + Slim)
     runs-on: ubuntu-latest
     env:
       GITHUB_ACTOR: ${{ github.actor }}
@@ -49,8 +49,8 @@ jobs:
           chmod +x tinyasr-jni/build-android.sh
           ./tinyasr-jni/build-android.sh
 
-      - name: Fetch Default TinyASR Bundled Models
-        run: python3 tools/fetch_tinyasr_models.py
+      - name: Fetch Full TinyASR Bundled Models
+        run: python3 tools/fetch_tinyasr_models.py --profile full
 
       - name: Grant execute permission for gradlew
         run: chmod +x pixelboard-patches/gradlew
@@ -85,7 +85,7 @@ jobs:
       - name: Run Unit Tests & Wiring Verification
         run: |
           cd pixelboard-patches
-          ./gradlew test --info -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000 -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
+          ./gradlew test --info -PtinyasrProfile=full -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000 -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
 
       - name: Upload Unit Test Results
         if: always()
@@ -95,13 +95,57 @@ jobs:
           path: pixelboard-patches/**/build/test-results/**/TEST-*.xml
           if-no-files-found: warn
 
-      - name: Build Android Patch Bundle (.mpp)
+      - name: Build Full Patch Bundle (.mpp)
         run: |
+          mkdir -p dist
+          PATCH_VERSION=$(grep -E "^version\s*=" pixelboard-patches/gradle.properties | cut -d'=' -f2 | tr -d ' ')
           cd pixelboard-patches
-          ./gradlew :patches:buildAndroid
+          ./gradlew :patches:buildAndroid -PtinyasrProfile=full
+          cd ..
+          cp "pixelboard-patches/patches/build/libs/patches-${PATCH_VERSION}.mpp" "dist/PixelBoard-TinyASR-${PATCH_VERSION}.mpp"
 
-      - name: Upload Compiled Patch Bundle
+      - name: Build Slim Patch Bundle (.mpp)
+        run: |
+          PATCH_VERSION=$(grep -E "^version\s*=" pixelboard-patches/gradle.properties | cut -d'=' -f2 | tr -d ' ')
+          python3 tools/fetch_tinyasr_models.py --profile slim
+          cd pixelboard-patches
+          ./gradlew :patches:buildAndroid -PtinyasrProfile=slim
+          cd ..
+          cp "pixelboard-patches/patches/build/libs/patches-${PATCH_VERSION}.mpp" "dist/PixelBoard-TinyASR-Slim-${PATCH_VERSION}.mpp"
+
+      - name: Verify Full & Slim MPP Contents
+        run: |
+          python3 - <<'PY'
+          import glob, zipfile
+
+          full_mpp = [p for p in glob.glob("dist/PixelBoard-TinyASR-*.mpp") if "Slim" not in p][0]
+          slim_mpp = glob.glob("dist/PixelBoard-TinyASR-Slim-*.mpp")[0]
+
+          with zipfile.ZipFile(full_mpp) as zf:
+              names = set(zf.namelist())
+              for req in [
+                  "tinyasr/lib/arm64-v8a/libtinyasr_jni.so",
+                  "tinyasr/models/manifest.json",
+                  "tinyasr/models/silero_vad.onnx.gz",
+                  "tinyasr/models/tinypar.tpar.gz",
+                  "tinyasr/models/fa.tzf.gz",
+              ]:
+                  assert req in names, f"Full MPP missing {req}"
+          with zipfile.ZipFile(slim_mpp) as zf:
+              names = set(zf.namelist())
+              for req in [
+                  "tinyasr/lib/arm64-v8a/libtinyasr_jni.so",
+                  "tinyasr/models/manifest.json",
+                  "tinyasr/models/silero_vad.onnx.gz",
+                  "tinyasr/models/tinypar.tpar.gz",
+              ]:
+                  assert req in names, f"Slim MPP missing {req}"
+              assert "tinyasr/models/fa.tzf.gz" not in names, "Slim MPP must NOT bundle fa.tzf.gz"
+          print(f"Verified Full ({full_mpp}) and Slim ({slim_mpp}) bundles successfully.")
+          PY
+
+      - name: Upload Compiled Patch Bundles (Full & Slim)
         uses: actions/upload-artifact@v4
         with:
           name: pixelboard-patches-bundle
-          path: pixelboard-patches/patches/build/libs/*.mpp
+          path: dist/*.mpp

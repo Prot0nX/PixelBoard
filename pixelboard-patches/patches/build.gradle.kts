@@ -203,8 +203,14 @@ tasks {
         duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     }
 
+    val tinyasrProfile = providers.gradleProperty("tinyasrProfile").orElse("full").get()
+
     named<ProcessResources>("processResources") {
+        inputs.property("tinyasrProfile", tinyasrProfile)
         duplicatesStrategy = DuplicatesStrategy.INCLUDE
+        if (tinyasrProfile.equals("slim", ignoreCase = true)) {
+            exclude("tinyasr/models/fa.tzf.gz")
+        }
     }
 
     withType<org.gradle.api.tasks.bundling.Zip>().configureEach {

@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """
-Fetches default bundled TinyASR models into the patch build staging directory.
-Downloads gzipped files with GitHub primary + HuggingFace fallback, verifies
-gzip integrity and file headers, and emits a manifest.json with SHA-256 digests.
+Fetches bundled TinyASR models into the patch build staging directory.
+Supports two profiles:
+  - full (default): silero_vad.onnx.gz + tinypar.tpar.gz + fa.tzf.gz (Persian v2)
+  - slim: silero_vad.onnx.gz + tinypar.tpar.gz only (user downloads language models in-app)
+
+Downloads gzipped files with pinned GitHub primary + HuggingFace (/models/) fallback,
+verifies gzip integrity and file headers, and emits manifest.json with SHA-256 digests.
 """
 
 import argparse
@@ -17,9 +21,9 @@ import urllib.request
 from pathlib import Path
 
 TINYASR_COMMIT = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
-MANIFEST_VERSION = 1
+MANIFEST_VERSION = 2
 
-DEFAULT_FILES = [
+SUPPORT_FILES = [
     {
         "name": "silero_vad.onnx.gz",
         "unpacked_name": "silero_vad.onnx",
@@ -34,6 +38,9 @@ DEFAULT_FILES = [
         "magic": b"TPAR",
         "min_bytes": 100_000,
     },
+]
+
+FULL_ONLY_FILES = [
     {
         "name": "fa.tzf.gz",
         "unpacked_name": "fa.tzf",
@@ -52,8 +59,8 @@ def candidate_urls(filename: str) -> list[str]:
     if mirror:
         urls.append(f"{mirror}/{filename}")
     urls.append(f"https://raw.githubusercontent.com/dkaraush/tinyasr/{TINYASR_COMMIT}/models/{filename}")
+    urls.append(f"https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/{filename}")
     urls.append(f"https://media.githubusercontent.com/media/dkaraush/tinyasr/{TINYASR_COMMIT}/models/{filename}")
-    urls.append(f"https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/{filename}")
     return urls
 
 
@@ -100,24 +107,21 @@ def download_file(filename: str, destination: Path) -> None:
         try:
             req = urllib.request.Request(
                 url,
-                headers={"User-Agent": "PixelBoard-TinyASR-Build/1.0"},
+                headers={"User-Agent": "PixelBoard-TinyASR-Build/2.0"},
             )
             with urllib.request.urlopen(req, timeout=120) as resp:
                 if getattr(resp, "status", 200) >= 400:
                     raise urllib.error.HTTPError(url, resp.status, "HTTP error", resp.headers, None)
                 fd, tmp_name = tempfile.mkstemp(prefix=f".{filename}.", dir=str(destination.parent))
                 tmp_path = Path(tmp_name)
-                try:
-                    with os.fdopen(fd, "wb") as out:
-                        total = 0
-                        while True:
-                            chunk = resp.read(256 * 1024)
-                            if not chunk:
-                                break
-                            out.write(chunk)
-                            total += len(chunk)
-                except Exception:
-                    raise
+                with os.fdopen(fd, "wb") as out:
+                    total = 0
+                    while True:
+                        chunk = resp.read(256 * 1024)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                        total += len(chunk)
                 os.replace(tmp_path, destination)
                 tmp_path = None
                 print(f"Downloaded {filename} ({total / (1024 * 1024):.2f} MiB)", flush=True)
@@ -131,11 +135,17 @@ def download_file(filename: str, destination: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Fetch default TinyASR bundled models.")
+    parser = argparse.ArgumentParser(description="Fetch bundled TinyASR models (full or slim profile).")
     parser.add_argument(
         "--output-dir",
         type=Path,
         default=Path("pixelboard-patches/patches/src/main/resources/tinyasr/models"),
+    )
+    parser.add_argument(
+        "--profile",
+        choices=("full", "slim"),
+        default="full",
+        help="full = VAD + tinypar + Persian v2 (fa.tzf.gz); slim = VAD + tinypar only.",
     )
     parser.add_argument("--force", action="store_true", help="Re-download even if valid files exist.")
     args = parser.parse_args()
@@ -143,8 +153,18 @@ def main() -> None:
     out_dir: Path = args.output_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    selected_files = list(SUPPORT_FILES)
+    if args.profile == "full":
+        selected_files.extend(FULL_ONLY_FILES)
+    else:
+        for spec in FULL_ONLY_FILES:
+            extra = out_dir / spec["name"]
+            if extra.exists():
+                extra.unlink()
+                print(f"Removed {extra.name} for slim profile.")
+
     manifest_entries = []
-    for spec in DEFAULT_FILES:
+    for spec in selected_files:
         target = out_dir / spec["name"]
         need_download = args.force or not target.is_file()
         if not need_download:
@@ -174,12 +194,13 @@ def main() -> None:
 
     manifest = {
         "manifest_version": MANIFEST_VERSION,
+        "profile": args.profile,
         "upstream_commit": TINYASR_COMMIT,
         "files": manifest_entries,
     }
     manifest_path = out_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote {manifest_path}")
+    print(f"Wrote {manifest_path} (profile={args.profile})")
 
 
 if __name__ == "__main__":

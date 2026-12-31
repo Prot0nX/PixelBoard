@@ -19,11 +19,17 @@ public final class TinyAsrSettings {
     public static final String ENGINE_TINYASR = "tinyasr";
     public static final String ENGINE_GBOARD = "gboard";
     public static final String LANG_AUTO = "auto";
+    public static final String LANG_AUTO_AUDIO = "auto_audio";
+
+    public static final String AUDIO_FOCUS_DUCK = "duck";
+    public static final String AUDIO_FOCUS_PAUSE = "pause";
+    public static final String AUDIO_FOCUS_OFF = "off";
 
     public static final int BEAM_ACCURATE = 4;
     public static final int BEAM_FAST = 1;
     public static final int DEFAULT_SILENCE_TIMEOUT_SEC = 8;
     public static final int MAX_SILENCE_TIMEOUT_SEC = 120;
+    public static final int MAX_CUSTOM_VOCABULARY_LENGTH = 2000;
 
     static final String PREF_KEY_ENGINE = "tinyasr_voice_engine";
     static final String PREF_KEY_FALLBACK_TO_GBOARD = "tinyasr_fallback_to_gboard";
@@ -33,6 +39,9 @@ public final class TinyAsrSettings {
     static final String PREF_KEY_PARAGRAPHING = "tinyasr_paragraphing_enabled";
     static final String PREF_KEY_LOW_CPU = "tinyasr_low_cpu_mode";
     static final String PREF_KEY_CUSTOM_MIRROR = "tinyasr_custom_mirror_url";
+    static final String PREF_KEY_AUDIO_FOCUS_MODE = "tinyasr_audio_focus_mode";
+    static final String PREF_KEY_NOISE_SUPPRESSION = "tinyasr_noise_suppression_enabled";
+    static final String PREF_KEY_CUSTOM_VOCABULARY = "tinyasr_custom_vocabulary";
 
     private TinyAsrSettings() {
     }
@@ -97,6 +106,10 @@ public final class TinyAsrSettings {
         }
         String cleaned = langCode == null || langCode.trim().isEmpty() ? LANG_AUTO : langCode.trim();
         p.edit().putString(PREF_KEY_PREFERRED_LANGUAGE, cleaned).apply();
+    }
+
+    public static boolean isAudioLanguageAutoDetectEnabled(Context context) {
+        return LANG_AUTO_AUDIO.equals(getPreferredLanguage(context));
     }
 
     // ===== SILENCE TIMEOUT =====
@@ -164,6 +177,71 @@ public final class TinyAsrSettings {
         }
     }
 
+    // ===== AUDIO PIPELINE =====
+    public static String getAudioFocusMode(Context context) {
+        SharedPreferences p = prefs(context);
+        if (p == null) {
+            return AUDIO_FOCUS_DUCK;
+        }
+        return normalizeAudioFocusMode(p.getString(PREF_KEY_AUDIO_FOCUS_MODE, AUDIO_FOCUS_DUCK));
+    }
+
+    public static void setAudioFocusMode(Context context, String mode) {
+        SharedPreferences p = prefs(context);
+        if (p != null) {
+            p.edit().putString(PREF_KEY_AUDIO_FOCUS_MODE, normalizeAudioFocusMode(mode)).apply();
+        }
+    }
+
+    static String normalizeAudioFocusMode(String raw) {
+        if (AUDIO_FOCUS_PAUSE.equals(raw)) {
+            return AUDIO_FOCUS_PAUSE;
+        }
+        if (AUDIO_FOCUS_OFF.equals(raw)) {
+            return AUDIO_FOCUS_OFF;
+        }
+        return AUDIO_FOCUS_DUCK;
+    }
+
+    public static boolean isNoiseSuppressionEnabled(Context context) {
+        SharedPreferences p = prefs(context);
+        return p == null || p.getBoolean(PREF_KEY_NOISE_SUPPRESSION, true);
+    }
+
+    public static void setNoiseSuppressionEnabled(Context context, boolean enabled) {
+        SharedPreferences p = prefs(context);
+        if (p != null) {
+            p.edit().putBoolean(PREF_KEY_NOISE_SUPPRESSION, enabled).apply();
+        }
+    }
+
+    // ===== CONTEXT BIASING VOCABULARY =====
+    public static String getCustomVocabulary(Context context) {
+        SharedPreferences p = prefs(context);
+        if (p == null) {
+            return "";
+        }
+        return sanitizeCustomVocabulary(p.getString(PREF_KEY_CUSTOM_VOCABULARY, ""));
+    }
+
+    public static void setCustomVocabulary(Context context, String vocabulary) {
+        SharedPreferences p = prefs(context);
+        if (p != null) {
+            p.edit().putString(PREF_KEY_CUSTOM_VOCABULARY, sanitizeCustomVocabulary(vocabulary)).apply();
+        }
+    }
+
+    static String sanitizeCustomVocabulary(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() > MAX_CUSTOM_VOCABULARY_LENGTH) {
+            trimmed = trimmed.substring(0, MAX_CUSTOM_VOCABULARY_LENGTH).trim();
+        }
+        return trimmed;
+    }
+
     // ===== MIRROR =====
     public static String getCustomMirrorUrl(Context context) {
         SharedPreferences p = prefs(context);
@@ -200,12 +278,6 @@ public final class TinyAsrSettings {
         if (trimmed.isEmpty()) {
             return "";
         }
-        if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) {
-            return "";
-        }
-        if (trimmed.indexOf('\n') >= 0 || trimmed.indexOf('\r') >= 0 || trimmed.indexOf(' ') >= 0) {
-            return "";
-        }
-        return trimmed;
+        return TinyAsrModelCatalog.isAllowedMirrorUrl(trimmed) ? trimmed : "";
     }
 }

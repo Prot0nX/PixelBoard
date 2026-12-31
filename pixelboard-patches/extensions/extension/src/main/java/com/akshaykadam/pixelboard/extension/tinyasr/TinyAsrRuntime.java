@@ -5,9 +5,11 @@
 package com.akshaykadam.pixelboard.extension.tinyasr;
 
 import android.Manifest;
+import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
@@ -33,6 +35,7 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -44,8 +47,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <p>Hooks into {@code LatinIME} ({@link InputMethodService}) and {@code SoftKeyboardView}
  * in a Gboard-version-agnostic manner so the main microphone key seamlessly triggers
- * offline TinyASR when selected, with smart fallback to Gboard/Rambler for languages
- * without an installed TinyASR model and one-tap switching from the floating voice bar.</p>
+ * offline TinyASR with zero UI-thread disk I/O, on-device context biasing, optional
+ * TinyLID spoken language detection, smart fallback to Gboard/Rambler, and automatic
+ * memory trimming via {@link ComponentCallbacks2}.</p>
  */
 public final class TinyAsrRuntime {
     // ===== CONFIGURATION =====
@@ -55,11 +59,12 @@ public final class TinyAsrRuntime {
     private static final int KEYCODE_START_VOICE_INPUT = -10042;
     private static final int KEYCODE_VOICE_INPUT_ALT = -10066;
     private static final long BYPASS_WINDOW_MS = 1800L;
+    private static final int CONTEXT_BEFORE_CURSOR_CHARS = 300;
 
     private static final String[] MIC_DESCRIPTION_HINTS = {
             "voice", "dictat", "mic", "speech", "talk",
             "صوتی", "گفتار", "میکروفون", "صوت", "گویش",
-            "صوت", "الإملاء", "ميكروفون",
+            "الإملاء", "ميكروفون",
             "голос", "дикт", "микрофон",
             "sesli", "mikrofon",
             "sprache", "diktier", "dictée", "voz", "vocale"
@@ -72,8 +77,13 @@ public final class TinyAsrRuntime {
 
     // ===== STATE =====
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
-    private static final ExecutorService PREPARE_EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final ExecutorService PREPARE_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "PixelBoard-TinyASR-Prepare");
+        t.setDaemon(true);
+        return t;
+    });
     private static final AtomicBoolean INITIAL_EXTRACT_SCHEDULED = new AtomicBoolean(false);
+    private static final AtomicBoolean TRIM_CALLBACK_REGISTERED = new AtomicBoolean(false);
 
     private static volatile WeakReference<InputMethodService> activeServiceRef = new WeakReference<>(null);
     private static volatile EditorInfo activeEditorInfo;
@@ -100,6 +110,7 @@ public final class TinyAsrRuntime {
         }
         activeServiceRef = new WeakReference<>(service);
         activeEditorInfo = editorInfo;
+        registerTrimMemoryCallbackOnce(service);
         scheduleInitialAssetExtraction(service);
         if (TinyAsrEngine.getInstance().isActive()) {
             cancelActiveDictation();
@@ -120,12 +131,14 @@ public final class TinyAsrRuntime {
     public static void onImeComputeInsets(InputMethodService service) {
         if (service != null) {
             activeServiceRef = new WeakReference<>(service);
+            registerTrimMemoryCallbackOnce(service);
             scheduleInitialAssetExtraction(service);
         }
     }
 
     /**
      * Called from {@code SoftKeyboardView.dispatchTouchEvent(MotionEvent)}.
+     * Performs strictly zero disk I/O so touch latency stays sub-millisecond.
      *
      * @return {@code true} if TinyASR consumed the touch event on the microphone key
      */
@@ -153,7 +166,7 @@ public final class TinyAsrRuntime {
                     return false;
                 }
                 if (!TinyAsrEngine.getInstance().isActive()
-                        && !shouldHandleLanguageWithTinyAsr(context, keyboardView)) {
+                        && !shouldHandleLanguageWithTinyAsrZeroIo(context, keyboardView)) {
                     // Smart fallback to Gboard / Rambler for languages without an installed model.
                     return false;
                 }
@@ -220,8 +233,25 @@ public final class TinyAsrRuntime {
             return;
         }
 
-        TinyAsrModelStorage.ResolvedModel resolved = resolveTargetModel(context, keyboardView, null);
-        if (resolved == null) {
+        boolean autoAudioLid = TinyAsrSettings.isAudioLanguageAutoDetectEnabled(context);
+        List<TinyAsrModelStorage.InstalledModel> cachedModels =
+                TinyAsrModelStorage.isInventoryCacheWarm()
+                        ? TinyAsrModelStorage.listInstalledModelsCached(context)
+                        : TinyAsrModelStorage.listInstalledModels(context);
+
+        List<TinyAsrModelStorage.ResolvedModel> allCandidates = collectAllResolvedCandidates(cachedModels);
+        TinyAsrModelStorage.ResolvedModel resolved = resolveTargetModelFromList(context, keyboardView, cachedModels, null);
+
+        // If first-boot background extraction of bundled Persian isn't done yet, let the worker
+        // start AudioRecord immediately and finish extraction off the UI thread!
+        if (resolved == null
+                && !TinyAsrModelStorage.isInitialExtractionCompleted()
+                && TinyAsrModelStorage.hasBundledModelAsset(context, TinyAsrModelCatalog.DEFAULT_BUNDLED_MODEL_FILE)) {
+            startDictationSession(context, keyboardView, micView, null, Collections.emptyList());
+            return;
+        }
+
+        if (resolved == null && (!autoAudioLid || allCandidates.isEmpty())) {
             if (TinyAsrSettings.isFallbackToGboardEnabled(context)) {
                 dispatchStockMicTap(keyboardView, micView);
             } else {
@@ -234,14 +264,24 @@ public final class TinyAsrRuntime {
             return;
         }
 
-        startDictationWithModel(context, keyboardView, micView, resolved);
+        if (resolved == null && !allCandidates.isEmpty()) {
+            resolved = allCandidates.get(0);
+        }
+
+        List<TinyAsrModelStorage.ResolvedModel> lidCandidates =
+                (autoAudioLid && allCandidates.size() >= 2 && TinyAsrModelStorage.isTinyLidInstalled(context))
+                        ? allCandidates
+                        : Collections.emptyList();
+
+        startDictationSession(context, keyboardView, micView, resolved, lidCandidates);
     }
 
-    private static void startDictationWithModel(
+    private static void startDictationSession(
             Context context,
             View keyboardView,
             View micView,
-            TinyAsrModelStorage.ResolvedModel resolved) {
+            TinyAsrModelStorage.ResolvedModel resolved,
+            List<TinyAsrModelStorage.ResolvedModel> lidCandidates) {
         activeModel = resolved;
         EDITOR_SESSION.resetForNewSession();
 
@@ -275,70 +315,160 @@ public final class TinyAsrRuntime {
             });
         }
 
-        activeOverlay.show(keyboardView, resolved.exactLanguageCode, EDITOR_SESSION.hasUndoableText());
+        String initialChipLang = !lidCandidates.isEmpty()
+                ? "Auto"
+                : (resolved != null ? resolved.exactLanguageCode : TinyAsrModelCatalog.DEFAULT_BUNDLED_LANG_CODE);
+        activeOverlay.show(keyboardView, initialChipLang, EDITOR_SESSION.hasUndoableText());
 
-        String ctxTitle = null;
-        String ctxDesc = null;
-        EditorInfo info = activeEditorInfo;
-        if (info != null) {
-            if (info.label != null) {
-                ctxTitle = info.label.toString();
+        TinyAsrEngine.ContextBiasing biasing = buildContextBiasing(
+                context, activeEditorInfo, currentInputConnection());
+
+        TinyAsrEngine.Listener engineListener = new TinyAsrEngine.Listener() {
+            @Override
+            public void onStateChanged(TinyAsrEngine.State state, String detail) {
+                if (activeOverlay == null) {
+                    return;
+                }
+                if (state == TinyAsrEngine.State.LOADING_MODEL) {
+                    activeOverlay.setBusyState(true);
+                    activeOverlay.updateStatus(GboardSettingsText.get(
+                            context, R.string.gboard_patches_tinyasr_status_loading));
+                } else if (state == TinyAsrEngine.State.DETECTING_LANGUAGE) {
+                    activeOverlay.setBusyState(false);
+                    activeOverlay.updateStatus(GboardSettingsText.get(
+                            context, R.string.gboard_patches_tinyasr_status_detecting_lang));
+                } else if (state == TinyAsrEngine.State.LISTENING) {
+                    activeOverlay.setBusyState(false);
+                    activeOverlay.updateStatus(GboardSettingsText.get(
+                            context, R.string.gboard_patches_tinyasr_status_listening));
+                } else if (state == TinyAsrEngine.State.FINALIZING) {
+                    activeOverlay.setBusyState(true);
+                    activeOverlay.updateStatus(GboardSettingsText.get(
+                            context, R.string.gboard_patches_tinyasr_status_finalizing));
+                } else if (state == TinyAsrEngine.State.IDLE) {
+                    activeOverlay.dismiss();
+                    activeOverlay = null;
+                }
             }
-            if (info.hintText != null) {
-                ctxDesc = info.hintText.toString();
+
+            @Override
+            public void onLanguageResolved(String langCode) {
+                if (activeOverlay != null && langCode != null && !langCode.isEmpty()) {
+                    activeOverlay.updateLanguage(langCode);
+                }
+                if (langCode != null) {
+                    for (TinyAsrModelStorage.ResolvedModel cand : lidCandidates) {
+                        if (cand.exactLanguageCode.equalsIgnoreCase(langCode)) {
+                            activeModel = cand;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            @Override
+            public void onAudioLevel(float normalizedLevel) {
+                if (activeOverlay != null) {
+                    activeOverlay.updateAudioLevel(normalizedLevel);
+                }
+            }
+
+            @Override
+            public void onEvents(TinyAsrEventParser.ParsedBatch batch, boolean isFinal) {
+                applyParsedBatchToEditor(context, batch, isFinal);
+            }
+
+            @Override
+            public void onError(String message) {
+                if (activeOverlay != null) {
+                    activeOverlay.dismiss();
+                    activeOverlay = null;
+                }
+                Toast.makeText(context, "TinyASR: " + message, Toast.LENGTH_LONG).show();
+            }
+        };
+
+        if (!lidCandidates.isEmpty()) {
+            TinyAsrEngine.getInstance().startAutoLanguageSession(
+                    context, resolved, lidCandidates, biasing, engineListener);
+        } else {
+            TinyAsrEngine.getInstance().startSession(
+                    context, resolved, biasing, engineListener);
+        }
+    }
+
+    /**
+     * Builds on-device context biasing parameters using custom user vocabulary
+     * (highest priority in {@code title}), recent pre-cursor editor text
+     * ({@code description}), and editor field hint ({@code caption}).
+     * Package-private for JVM unit tests.
+     */
+    static TinyAsrEngine.ContextBiasing buildContextBiasing(
+            Context context, EditorInfo editorInfo, InputConnection ic) {
+        String customVocab = context != null ? TinyAsrSettings.getCustomVocabulary(context) : "";
+        String editorLabel = (editorInfo != null && editorInfo.label != null)
+                ? editorInfo.label.toString().trim() : "";
+        String editorHint = (editorInfo != null && editorInfo.hintText != null)
+                ? editorInfo.hintText.toString().trim() : "";
+
+        String preCursor = "";
+        if (ic != null) {
+            try {
+                CharSequence before = ic.getTextBeforeCursor(CONTEXT_BEFORE_CURSOR_CHARS, 0);
+                if (before != null) {
+                    preCursor = sanitizeContextSnippet(before.toString());
+                }
+            } catch (Throwable ignored) {
             }
         }
 
-        TinyAsrEngine.getInstance().startSession(
-                context,
-                resolved,
-                ctxTitle,
-                ctxDesc,
-                new TinyAsrEngine.Listener() {
-                    @Override
-                    public void onStateChanged(TinyAsrEngine.State state, String detail) {
-                        if (activeOverlay == null) {
-                            return;
-                        }
-                        if (state == TinyAsrEngine.State.LOADING_MODEL) {
-                            activeOverlay.setBusyState(true);
-                            activeOverlay.updateStatus(GboardSettingsText.get(
-                                    context, R.string.gboard_patches_tinyasr_status_loading));
-                        } else if (state == TinyAsrEngine.State.LISTENING) {
-                            activeOverlay.setBusyState(false);
-                            activeOverlay.updateStatus(GboardSettingsText.get(
-                                    context, R.string.gboard_patches_tinyasr_status_listening));
-                        } else if (state == TinyAsrEngine.State.FINALIZING) {
-                            activeOverlay.setBusyState(true);
-                            activeOverlay.updateStatus(GboardSettingsText.get(
-                                    context, R.string.gboard_patches_tinyasr_status_finalizing));
-                        } else if (state == TinyAsrEngine.State.IDLE) {
-                            activeOverlay.dismiss();
-                            activeOverlay = null;
-                        }
-                    }
+        return assembleContextBiasing(customVocab, editorLabel, preCursor, editorHint);
+    }
 
-                    @Override
-                    public void onAudioLevel(float normalizedLevel) {
-                        if (activeOverlay != null) {
-                            activeOverlay.updateAudioLevel(normalizedLevel);
-                        }
-                    }
+    static TinyAsrEngine.ContextBiasing assembleContextBiasing(
+            String customVocab, String editorLabel, String preCursorText, String editorHint) {
+        StringBuilder title = new StringBuilder();
+        if (customVocab != null && !customVocab.trim().isEmpty()) {
+            title.append(customVocab.trim());
+        }
+        if (editorLabel != null && !editorLabel.trim().isEmpty()) {
+            if (title.length() > 0) {
+                title.append(' ');
+            }
+            title.append(editorLabel.trim());
+        }
+        String desc = preCursorText != null ? sanitizeContextSnippet(preCursorText) : "";
+        String caption = editorHint != null ? sanitizeContextSnippet(editorHint) : "";
 
-                    @Override
-                    public void onEvents(TinyAsrEventParser.ParsedBatch batch, boolean isFinal) {
-                        applyParsedBatchToEditor(context, batch, isFinal);
-                    }
+        return new TinyAsrEngine.ContextBiasing(
+                title.length() > 0 ? title.toString() : null,
+                !desc.isEmpty() ? desc : null,
+                !caption.isEmpty() ? caption : null,
+                0f);
+    }
 
-                    @Override
-                    public void onError(String message) {
-                        if (activeOverlay != null) {
-                            activeOverlay.dismiss();
-                            activeOverlay = null;
-                        }
-                        Toast.makeText(context, "TinyASR: " + message, Toast.LENGTH_LONG).show();
-                    }
-                });
+    private static String sanitizeContextSnippet(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(Math.min(raw.length(), CONTEXT_BEFORE_CURSOR_CHARS));
+        boolean prevSpace = false;
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c < 0x20 && c != '\n' && c != '\t') {
+                continue;
+            }
+            if (Character.isWhitespace(c)) {
+                if (!prevSpace && sb.length() > 0) {
+                    sb.append(' ');
+                    prevSpace = true;
+                }
+            } else {
+                sb.append(c);
+                prevSpace = false;
+            }
+        }
+        return sb.toString().trim();
     }
 
     private static void stopActiveDictation() {
@@ -363,14 +493,8 @@ public final class TinyAsrRuntime {
             return;
         }
         List<TinyAsrModelStorage.InstalledModel> models = TinyAsrModelStorage.listInstalledModels(context);
-        List<TinyAsrModelStorage.ResolvedModel> choices = new ArrayList<>();
-        for (TinyAsrModelStorage.InstalledModel m : models) {
-            for (String lang : m.languages) {
-                choices.add(new TinyAsrModelStorage.ResolvedModel(m, lang));
-            }
-        }
+        List<TinyAsrModelStorage.ResolvedModel> choices = collectAllResolvedCandidates(models);
         if (choices.size() <= 1) {
-            // Only one language installed — open TinyASR settings so user can download more.
             cancelActiveDictation();
             openTinyAsrSettings(context);
             return;
@@ -385,7 +509,21 @@ public final class TinyAsrRuntime {
         }
         TinyAsrModelStorage.ResolvedModel next = choices.get(nextIdx);
         cancelActiveDictation();
-        startDictationWithModel(context, keyboardView, micView, next);
+        startDictationSession(context, keyboardView, micView, next, Collections.emptyList());
+    }
+
+    private static List<TinyAsrModelStorage.ResolvedModel> collectAllResolvedCandidates(
+            List<TinyAsrModelStorage.InstalledModel> models) {
+        if (models == null || models.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<TinyAsrModelStorage.ResolvedModel> choices = new ArrayList<>();
+        for (TinyAsrModelStorage.InstalledModel m : models) {
+            for (String lang : m.languages) {
+                choices.add(new TinyAsrModelStorage.ResolvedModel(m, lang));
+            }
+        }
+        return choices;
     }
 
     private static void dispatchStockMicTap(View keyboardView, View micView) {
@@ -452,70 +590,73 @@ public final class TinyAsrRuntime {
         return service != null ? service.getCurrentInputConnection() : null;
     }
 
-    // ===== LANGUAGE RESOLUTION & SMART FALLBACK =====
-    private static boolean shouldHandleLanguageWithTinyAsr(Context context, View keyboardView) {
+    // ===== ZERO-IO LANGUAGE RESOLUTION & SMART FALLBACK =====
+    private static boolean shouldHandleLanguageWithTinyAsrZeroIo(Context context, View keyboardView) {
         if (!TinyAsrNative.isAvailable()) {
             return false;
         }
-        TinyAsrModelStorage.ResolvedModel resolved = resolveTargetModel(context, keyboardView, null);
+        // Zero-IO check using in-memory model snapshot!
+        List<TinyAsrModelStorage.InstalledModel> cached =
+                TinyAsrModelStorage.listInstalledModelsCached(context);
+        if (TinyAsrSettings.isAudioLanguageAutoDetectEnabled(context) && !cached.isEmpty()) {
+            return true;
+        }
+        TinyAsrModelStorage.ResolvedModel resolved =
+                resolveTargetModelFromList(context, keyboardView, cached, null);
         if (resolved != null) {
             return true;
         }
-        // If bundled Persian asset exists in APK but hasn't finished extracting yet, handle it!
-        String desiredLang = detectDesiredLanguageCode(context, keyboardView);
-        if (desiredLang != null
-                && TinyAsrModelCatalog.DEFAULT_BUNDLED_LANG_CODE.equalsIgnoreCase(desiredLang)
-                && TinyAsrModelStorage.hasBundledModelAsset(context, TinyAsrModelCatalog.DEFAULT_BUNDLED_MODEL_FILE)) {
-            TinyAsrModelStorage.ensureBundledAssetsExtracted(context);
-            return TinyAsrModelStorage.resolveInstalledModelForLanguage(context, desiredLang) != null;
+        // If initial background asset extraction is still running on first boot, intercept Persian
+        // cleanly so worker finishes extraction in parallel with AudioRecord (never block UI thread!).
+        if (!TinyAsrModelStorage.isInitialExtractionCompleted()) {
+            String desiredLang = detectDesiredLanguageCode(context, keyboardView);
+            if (desiredLang == null
+                    || TinyAsrModelCatalog.DEFAULT_BUNDLED_LANG_CODE.equalsIgnoreCase(desiredLang)) {
+                return TinyAsrModelStorage.hasBundledModelAssetCached(
+                        TinyAsrModelCatalog.DEFAULT_BUNDLED_MODEL_FILE)
+                        || !TinyAsrModelStorage.isInventoryCacheWarm();
+            }
         }
         return !TinyAsrSettings.isFallbackToGboardEnabled(context);
     }
 
-    private static TinyAsrModelStorage.ResolvedModel resolveTargetModel(
-            Context context, View keyboardView, String explicitOverride) {
+    private static TinyAsrModelStorage.ResolvedModel resolveTargetModelFromList(
+            Context context,
+            View keyboardView,
+            List<TinyAsrModelStorage.InstalledModel> installed,
+            String explicitOverride) {
         if (explicitOverride != null && !explicitOverride.isEmpty()) {
-            return TinyAsrModelStorage.resolveInstalledModelForLanguage(context, explicitOverride);
+            return TinyAsrModelStorage.resolveFromList(installed, explicitOverride);
         }
         String desired = detectDesiredLanguageCode(context, keyboardView);
         TinyAsrModelStorage.ResolvedModel matched =
-                TinyAsrModelStorage.resolveInstalledModelForLanguage(context, desired);
+                TinyAsrModelStorage.resolveFromList(installed, desired);
         if (matched != null) {
             return matched;
         }
-        if (TinyAsrModelCatalog.DEFAULT_BUNDLED_LANG_CODE.equalsIgnoreCase(desired)
-                && TinyAsrModelStorage.hasBundledModelAsset(context, TinyAsrModelCatalog.DEFAULT_BUNDLED_MODEL_FILE)) {
-            TinyAsrModelStorage.ensureBundledAssetsExtracted(context);
-            matched = TinyAsrModelStorage.resolveInstalledModelForLanguage(context, desired);
-            if (matched != null) {
-                return matched;
-            }
-        }
-        if (!TinyAsrSettings.isFallbackToGboardEnabled(context)) {
-            List<TinyAsrModelStorage.InstalledModel> installed = TinyAsrModelStorage.listInstalledModels(context);
-            if (!installed.isEmpty() && !installed.get(0).languages.isEmpty()) {
-                return new TinyAsrModelStorage.ResolvedModel(
-                        installed.get(0), installed.get(0).languages.get(0));
-            }
+        if (!TinyAsrSettings.isFallbackToGboardEnabled(context)
+                && installed != null
+                && !installed.isEmpty()
+                && !installed.get(0).languages.isEmpty()) {
+            return new TinyAsrModelStorage.ResolvedModel(
+                    installed.get(0), installed.get(0).languages.get(0));
         }
         return null;
     }
 
     static String detectDesiredLanguageCode(Context context, View keyboardView) {
         String pref = TinyAsrSettings.getPreferredLanguage(context);
-        if (!TinyAsrSettings.LANG_AUTO.equals(pref)) {
+        if (!TinyAsrSettings.LANG_AUTO.equals(pref)
+                && !TinyAsrSettings.LANG_AUTO_AUDIO.equals(pref)) {
             return TinyAsrModelCatalog.normalizeLanguageCode(pref);
         }
-        // 1. Live keyboard spacebar / visible key script probe (most reliable across Gboard versions).
         String viewLang = inferLanguageFromKeyboardHierarchy(keyboardView);
         if (viewLang != null) {
             return viewLang;
         }
-        // 2. Observed language tag from Gboard runtime hooks.
         if (observedLanguageTag != null && !observedLanguageTag.isEmpty()) {
             return observedLanguageTag;
         }
-        // 3. System InputMethodSubtype.
         try {
             InputMethodManager imm = (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) {
@@ -531,7 +672,6 @@ public final class TinyAsrRuntime {
             }
         } catch (Throwable ignored) {
         }
-        // 4. Device default locale fallback.
         return TinyAsrModelCatalog.normalizeLanguageCode(Locale.getDefault().toLanguageTag());
     }
 
@@ -543,7 +683,6 @@ public final class TinyAsrRuntime {
         if (root == null) {
             root = keyboardView;
         }
-        // Inspect spacebar label first (e.g. "فارسی", "English", "العربية", "Türkçe", "Русский").
         View spaceKey = findShownViewByIdName(root, SPACE_KEY_ID);
         if (spaceKey != null) {
             String spaceText = collectVisibleText(spaceKey);
@@ -552,7 +691,6 @@ public final class TinyAsrRuntime {
                 return mapped;
             }
         }
-        // Inspect visible letter key script in the keyboard body (e.g. پ/چ/ژ/گ/ک/ی -> fa).
         return detectScriptFromVisibleKeys(root);
     }
 
@@ -625,7 +763,7 @@ public final class TinyAsrRuntime {
     }
 
     private static String detectScriptFromVisibleKeys(View root) {
-        int[] counts = new int[5]; // 0=persianSpecific, 1=arabicBlock, 2=latin, 3=cyrillic, 4=hebrew
+        int[] counts = new int[5];
         countKeyScripts(root, counts, 0);
         if (counts[0] >= 2) {
             return "fa";
@@ -747,7 +885,6 @@ public final class TinyAsrRuntime {
                         return true;
                     }
                 }
-                // Check methods returning ActionDef or int keyCode defensively.
                 for (Method m : softKeyDef.getClass().getMethods()) {
                     if (m.getParameterTypes().length == 0
                             && m.getReturnType().getName().endsWith(".ActionDef")) {
@@ -798,78 +935,124 @@ public final class TinyAsrRuntime {
 
     private static String collectContentDescriptions(View view) {
         StringBuilder sb = new StringBuilder();
-        collectDescriptionsRecursive(view, sb, 0);
+        appendContentDescriptions(view, sb, 0);
         return sb.toString();
     }
 
-    private static void collectDescriptionsRecursive(View view, StringBuilder sb, int depth) {
+    private static void appendContentDescriptions(View view, StringBuilder sb, int depth) {
         if (view == null || depth > 5) {
             return;
         }
         CharSequence cd = view.getContentDescription();
         if (cd != null && cd.length() > 0) {
-            if (sb.length() > 0) sb.append(' ');
+            if (sb.length() > 0) {
+                sb.append(' ');
+            }
             sb.append(cd);
         }
         if (view instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) view;
-            for (int i = 0; i < g.getChildCount(); i++) {
-                collectDescriptionsRecursive(g.getChildAt(i), sb, depth + 1);
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                appendContentDescriptions(group.getChildAt(i), sb, depth + 1);
             }
         }
     }
 
     private static String collectVisibleText(View view) {
         StringBuilder sb = new StringBuilder();
-        collectTextRecursive(view, sb, 0);
+        appendVisibleText(view, sb, 0);
         return sb.toString();
     }
 
-    private static void collectTextRecursive(View view, StringBuilder sb, int depth) {
+    private static void appendVisibleText(View view, StringBuilder sb, int depth) {
         if (view == null || view.getVisibility() != View.VISIBLE || depth > 5) {
             return;
         }
         if (view instanceof TextView) {
-            CharSequence t = ((TextView) view).getText();
-            if (t != null && t.length() > 0) {
-                if (sb.length() > 0) sb.append(' ');
-                sb.append(t);
+            CharSequence txt = ((TextView) view).getText();
+            if (txt != null && txt.length() > 0) {
+                if (sb.length() > 0) {
+                    sb.append(' ');
+                }
+                sb.append(txt);
             }
         }
         CharSequence cd = view.getContentDescription();
         if (cd != null && cd.length() > 0) {
-            if (sb.length() > 0) sb.append(' ');
+            if (sb.length() > 0) {
+                sb.append(' ');
+            }
             sb.append(cd);
         }
         if (view instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) view;
-            for (int i = 0; i < g.getChildCount(); i++) {
-                collectTextRecursive(g.getChildAt(i), sb, depth + 1);
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                appendVisibleText(group.getChildAt(i), sb, depth + 1);
             }
         }
     }
 
-    // ===== HELPERS =====
+    // ===== LIFECYCLE HELPERS =====
+    private static void registerTrimMemoryCallbackOnce(Context context) {
+        if (context == null || !TRIM_CALLBACK_REGISTERED.compareAndSet(false, true)) {
+            return;
+        }
+        Context app = context.getApplicationContext();
+        if (app == null) {
+            TRIM_CALLBACK_REGISTERED.set(false);
+            return;
+        }
+        try {
+            app.registerComponentCallbacks(new ComponentCallbacks2() {
+                @Override
+                public void onTrimMemory(int level) {
+                    TinyAsrEngine.getInstance().onTrimMemory(level);
+                }
+
+                @Override
+                public void onConfigurationChanged(Configuration newConfig) {
+                }
+
+                @Override
+                public void onLowMemory() {
+                    TinyAsrEngine.getInstance().onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL);
+                }
+            });
+        } catch (Throwable throwable) {
+            TRIM_CALLBACK_REGISTERED.set(false);
+            Log.w(TAG, "Failed registering TinyASR trimMemory callback", throwable);
+        }
+    }
+
+    private static void scheduleInitialAssetExtraction(Context context) {
+        if (context == null || !INITIAL_EXTRACT_SCHEDULED.compareAndSet(false, true)) {
+            return;
+        }
+        Context app = context.getApplicationContext() != null
+                ? context.getApplicationContext() : context;
+        PREPARE_EXECUTOR.execute(() -> {
+            TinyAsrModelStorage.ensureBundledAssetsExtracted(app);
+            TinyAsrNative.ensureLoaded();
+        });
+    }
+
     private static boolean hasRecordAudioPermission(Context context) {
-        return context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+        return context != null
+                && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 == PackageManager.PERMISSION_GRANTED;
     }
 
     private static void openTinyAsrSettings(Context context) {
+        if (context == null) {
+            return;
+        }
         try {
             Intent intent = new Intent(context, GboardPatchesSettingsActivity.class);
             intent.setAction(GboardPatchesSettingsActivity.ACTION_TINYASR);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(intent);
         } catch (Throwable throwable) {
-            Log.w(TAG, "Failed to open PixelBoard TinyASR Settings", throwable);
-        }
-    }
-
-    private static void scheduleInitialAssetExtraction(Context context) {
-        if (INITIAL_EXTRACT_SCHEDULED.compareAndSet(false, true)) {
-            Context app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
-            PREPARE_EXECUTOR.execute(() -> TinyAsrModelStorage.ensureBundledAssetsExtracted(app));
+            Log.w(TAG, "Unable to launch PixelBoard TinyASR settings", throwable);
         }
     }
 }

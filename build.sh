@@ -138,6 +138,7 @@ PIXELBOARD_RELEASE_CHECK
 fi
 
 REBUILD_PATCH=false
+TINYASR_PROFILE="full"
 INPUT_APK="input/gboard.apk"
 if [[ -f "input/gboard-18.6.10-merged.apk" ]]; then
     INPUT_APK="input/gboard-18.6.10-merged.apk"
@@ -147,10 +148,14 @@ for arg in "$@"; do
         -r|--rebuild|--compile|-c)
             REBUILD_PATCH=true
             ;;
+        --slim)
+            TINYASR_PROFILE="slim"
+            ;;
         -h|--help)
             echo "Usage: ./build.sh [options] [input.apk|input.apkm]"
             echo "Options:"
             echo "  -r, --rebuild    Recompile patch bundle from pixelboard-patches/ using Gradle"
+            echo "  --slim           Build slim TinyASR bundle (native lib + VAD + tinypar, no bundled fa.tzf)"
             echo "  -h, --help       Show this help message"
             echo "  --verify-release APK MPP REPORT    Check the exact release artifacts, test evidence, and GitHub bugs"
             echo ""
@@ -174,12 +179,12 @@ if [[ "$REBUILD_PATCH" == true ]] || [[ ! -f "$MPP_PATH" ]]; then
         bash tinyasr-jni/build-android.sh
     fi
     if [[ "${TINYASR_SKIP_MODELS:-false}" != "true" ]]; then
-        python3 tools/fetch_tinyasr_models.py
+        python3 tools/fetch_tinyasr_models.py --profile "$TINYASR_PROFILE"
     fi
 
-    echo "=== 🎹 Compiling PixelBoard Patch Bundle from Source ==="
+    echo "=== 🎹 Compiling PixelBoard Patch Bundle from Source (profile=${TINYASR_PROFILE}) ==="
     cd pixelboard-patches
-    ./gradlew clean :patches:buildAndroid
+    ./gradlew clean :patches:buildAndroid "-PtinyasrProfile=${TINYASR_PROFILE}"
     cd "$SCRIPT_DIR"
 
     COMPILED_MPP="pixelboard-patches/patches/build/libs/patches-${PATCH_VERSION}.mpp"

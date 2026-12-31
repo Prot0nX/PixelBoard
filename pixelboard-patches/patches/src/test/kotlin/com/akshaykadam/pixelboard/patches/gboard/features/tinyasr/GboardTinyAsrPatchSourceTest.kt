@@ -9,7 +9,7 @@ import org.junit.Test
 
 class GboardTinyAsrPatchSourceTest {
     @Test
-    fun tinyAsrPatchesAreWiredIntoSettingsPatchAndUseRegisteredRuntimeCalls() {
+    fun tinyAsrPatchesAreWiredIntoSettingsPatchAndSupportFullAndSlimProfiles() {
         val root = Path.of("src/main/kotlin/com/akshaykadam/pixelboard/patches/gboard")
         val settingsPatch = Files.readString(
             root.resolve("shared/GboardPatchesSettingsPatch.kt"),
@@ -21,6 +21,10 @@ class GboardTinyAsrPatchSourceTest {
         )
         val resourcePatch = Files.readString(
             root.resolve("features/tinyasr/GboardTinyAsrResourcePatch.kt"),
+            StandardCharsets.UTF_8,
+        )
+        val patchesBuildGradle = Files.readString(
+            Path.of("build.gradle.kts"),
             StandardCharsets.UTF_8,
         )
 
@@ -37,5 +41,8 @@ class GboardTinyAsrPatchSourceTest {
         assertTrue(resourcePatch.contains("silero_vad.onnx.gz"))
         assertTrue(resourcePatch.contains("tinypar.tpar.gz"))
         assertTrue(resourcePatch.contains("android.permission.RECORD_AUDIO"))
+
+        assertTrue(patchesBuildGradle.contains("tinyasrProfile"))
+        assertTrue(patchesBuildGradle.contains("exclude(\"tinyasr/models/fa.tzf.gz\")"))
     }
 }
