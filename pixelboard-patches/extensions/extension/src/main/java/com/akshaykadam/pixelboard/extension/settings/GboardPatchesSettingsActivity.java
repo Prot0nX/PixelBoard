@@ -82,6 +82,9 @@ import android.widget.TextView;
 import android.widget.VideoView;
 import com.akshaykadam.pixelboard.extension.advancedvoice.GboardAdvancedVoiceSettings;
 import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerSettings;
+import com.akshaykadam.pixelboard.extension.tinyasr.TinyAsrModelStorage;
+import com.akshaykadam.pixelboard.extension.tinyasr.TinyAsrSettings;
+import com.akshaykadam.pixelboard.extension.tinyasr.TinyAsrSettingsFeature;
 import com.akshaykadam.pixelboard.extension.translate.GboardTranslateClipboardRuntime;
 import com.akshaykadam.pixelboard.extension.writingtools.GboardAiWritingToolsSettings;
 import java.io.File;
@@ -163,6 +166,8 @@ public final class GboardPatchesSettingsActivity extends Activity
             "com.akshaykadam.pixelboard.action.UPDATES";
     public static final String ACTION_SHARE =
             "com.akshaykadam.pixelboard.action.SHARE";
+    public static final String ACTION_TINYASR =
+            "com.akshaykadam.pixelboard.action.TINYASR";
     private boolean standaloneFeatureMode;
     private Palette palette;
     private FrameLayout toolbarView;
@@ -3007,6 +3012,19 @@ public final class GboardPatchesSettingsActivity extends Activity
             finish();
             return true;
         }
+        if (ACTION_TINYASR.equals(intent.getAction())) {
+            GboardPatchesSettingsContract.Feature tinyAsrFeature = new TinyAsrSettingsFeature(this);
+            standaloneFeatureMode = false;
+            List<GboardPatchesSettingsContract.Feature> path =
+                    Collections.singletonList(tinyAsrFeature);
+            runOnUiThread(() -> {
+                scrollState.resetForDirectPath(0);
+                requestScrollPositionOnNextScreenApply(0);
+                applyOrchestration(settingsOrchestrator.accept(
+                        GboardPatchesSettingsOrchestrator.Event.replacePath(path)));
+            });
+            return true;
+        }
         if (ACTION_UPDATES.equals(intent.getAction())) {
             for (GboardPatchesSettingsContract.Feature feature : features) {
                 if (feature instanceof PixelBoardUpdateFeature) {
@@ -3269,6 +3287,30 @@ public final class GboardPatchesSettingsActivity extends Activity
                     GboardRamblerSettings.writeRamblerEnabled(context, value);
                     renderCurrentScreenSafely();
                 }));
+
+        boolean tinyAsrEnabled = TinyAsrSettings.isTinyAsrEngineSelected(context);
+        ramblerRows.add(new GboardPatchesSettingsContract.ToggleRow(
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_title),
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_engine_summary),
+                true,
+                tinyAsrEnabled,
+                value -> {
+                    TinyAsrSettings.setVoiceEngine(
+                            context,
+                            value ? TinyAsrSettings.ENGINE_TINYASR : TinyAsrSettings.ENGINE_GBOARD);
+                    renderCurrentScreenSafely();
+                }));
+
+        int installedTinyAsrCount = TinyAsrModelStorage.listInstalledModels(context).size();
+        String tinyAsrDetailSummary = installedTinyAsrCount > 0
+                ? GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_summary)
+                        + " (" + installedTinyAsrCount + ")"
+                : GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_summary);
+        ramblerRows.add(new GboardPatchesSettingsContract.NavigationRow(
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_title) + " ▸",
+                tinyAsrDetailSummary,
+                true,
+                () -> openFeature(new TinyAsrSettingsFeature(context))));
 
         List<GboardPatchesSettingsContract.Row> uiRows =
                 new ArrayList<GboardPatchesSettingsContract.Row>();

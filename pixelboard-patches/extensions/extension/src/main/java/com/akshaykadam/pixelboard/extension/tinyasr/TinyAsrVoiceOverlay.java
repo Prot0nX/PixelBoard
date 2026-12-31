@@ -14,7 +14,6 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.TextView;
@@ -173,25 +172,34 @@ final class TinyAsrVoiceOverlay {
 
         container.addView(actionsRow, actionsRowLp);
 
-        int width = Math.max(dp(280), anchorView.getRootView().getWidth() - dp(16));
-        popup = new PopupWindow(
-                container,
-                width,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                false);
+        int inset = dp(8);
+        int anchorWidth = anchorView.getWidth() > 0
+                ? anchorView.getWidth()
+                : anchorView.getRootView().getWidth();
+        int width = Math.max(dp(280), anchorWidth - inset * 2);
+        int height = dp(92);
+
+        popup = new PopupWindow(container, width, ViewGroup.LayoutParams.WRAP_CONTENT, false);
         popup.setOutsideTouchable(false);
         popup.setTouchable(true);
         popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
-        try {
-            popup.setWindowLayoutType(WindowManager.LayoutParams.TYPE_APPLICATION_PANEL);
-        } catch (Throwable ignored) {
-        }
+        popup.setClippingEnabled(false);
 
         try {
-            int[] loc = new int[2];
-            anchorView.getLocationInWindow(loc);
-            int yPos = Math.max(dp(8), loc[1] - dp(6));
-            popup.showAtLocation(anchorView, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, yPos);
+            // Measure actual height so the floating bar sits cleanly right above the keyboard header
+            // using the same IME-safe showAsDropDown mechanism as GboardTranslateClipboardRuntime.
+            container.measure(
+                    View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            int measuredHeight = container.getMeasuredHeight();
+            if (measuredHeight > 0) {
+                height = measuredHeight;
+            }
+            if (anchorView.getHeight() > 0) {
+                popup.showAsDropDown(anchorView, inset, -anchorView.getHeight() - height - inset, Gravity.START);
+            } else {
+                popup.showAtLocation(anchorView, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, dp(16));
+            }
             return true;
         } catch (Throwable ignored) {
             popup = null;

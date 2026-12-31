@@ -1,16 +1,112 @@
 package com.akshaykadam.pixelboard.extension.tinyasr;
 
+import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.InputConnection;
+import android.widget.EditText;
+
+import com.akshaykadam.pixelboard.extension.settings.GboardPatchesSettingsActivity;
+import com.akshaykadam.pixelboard.extension.settings.GboardPatchesSettingsContract;
+
 import org.junit.Assert;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
 
 @RunWith(RobolectricTestRunner.class)
 public final class TinyAsrUnitTest {
+
+    @Test
+    public void editorSessionNeverDuplicatesPartialsEvenWhenEditorDropsComposing() {
+        EditText editText = new EditText(RuntimeEnvironment.getApplication());
+        // Simulate a hostile editor (like Telegram / Samsung Notes) that ignores/drops composing spans
+        // whenever spaces or punctuation are typed.
+        InputConnection hostileIc = new BaseInputConnection(editText, true) {
+            @Override
+            public boolean setComposingText(CharSequence text, int newCursorPosition) {
+                finishComposingText();
+                return commitText(text, newCursorPosition);
+            }
+        };
+
+        TinyAsrEditorSession session = new TinyAsrEditorSession();
+        session.resetForNewSession();
+
+        String[] partialSteps = {
+                "مرورگر توضیح",
+                "مرورگر تازه اومده",
+                "مرورگر تازه اومده که نه",
+                "مرورگر تازه اومده که نکنه",
+                "مرورگر تازه اومده که نه کرو",
+                "مرورگر تازه اومده که نه کرومه، نه.",
+                "مرورگر تازه اومده که نه کرومه، نه فاصله.",
+                "مرورگر تازه اومده که نه کرومه، نه فایرفاکس.",
+                "مرورگر تازه اومده که نه کرومه، نه فایرفاکس، نه.",
+                "مرورگر تازه اومده که نه کرومه، نه فایرفاکس، نه صافه.",
+                "مرورگر تازه اومده که نه کرومه، نه فایرفاکس، نه سافاری."
+        };
+
+        for (String step : partialSteps) {
+            String json = "[{\"type\":\"partial\",\"open\":[{\"text\":\""
+                    + step + "\",\"start\":0.1,\"end\":1.0}],\"tail\":[]}]";
+            session.applyBatch(hostileIc, TinyAsrEventParser.parse(json), false);
+            Assert.assertEquals(step, editText.getText().toString());
+        }
+
+        String finalSentence = "مرورگر تازه اومده که نه کرومه، نه فایرفاکس، نه سافاری.";
+        String commitJson = "[{\"type\":\"commit\",\"words\":[{\"text\":\""
+                + finalSentence + "\",\"start\":0.1,\"end\":3.0}]}]";
+        session.applyBatch(hostileIc, TinyAsrEventParser.parse(commitJson), true);
+
+        Assert.assertEquals(finalSentence, editText.getText().toString());
+
+        // Second sentence should append cleanly with a single space and zero duplication.
+        String secondPartial = "[{\"type\":\"partial\",\"open\":[{\"text\":\"خیلی\",\"start\":3.1,\"end\":3.4}],\"tail\":[{\"text\":\"خوبه\",\"start\":3.4,\"end\":3.7}]}]";
+        session.applyBatch(hostileIc, TinyAsrEventParser.parse(secondPartial), false);
+        Assert.assertEquals(finalSentence + " خیلی خوبه", editText.getText().toString());
+
+        // Cancel clears only the uncommitted partial while keeping committed text intact.
+        session.cancelAndClearPartial(hostileIc);
+        Assert.assertEquals(finalSentence, editText.getText().toString());
+
+        // Undo removes the committed dictation cleanly.
+        Assert.assertTrue(session.undoLastDictation(hostileIc));
+        Assert.assertEquals("", editText.getText().toString());
+    }
+
+    @Test
+    public void advancedSettingsRootScreenExposesTinyAsrToggleAndSubpageNavigation() throws Exception {
+        GboardPatchesSettingsActivity activity = Robolectric.buildActivity(
+                GboardPatchesSettingsActivity.class).setup().get();
+
+        Method buildRootScreen = GboardPatchesSettingsActivity.class
+                .getDeclaredMethod("buildRootScreen");
+        buildRootScreen.setAccessible(true);
+        GboardPatchesSettingsContract.Screen screen =
+                (GboardPatchesSettingsContract.Screen) buildRootScreen.invoke(activity);
+
+        boolean foundToggle = false;
+        boolean foundNavigation = false;
+        for (GboardPatchesSettingsContract.Section section : screen.getSections()) {
+            for (GboardPatchesSettingsContract.Row row : section.getItems()) {
+                String title = String.valueOf(row.getTitle());
+                if (title.contains("TinyASR")) {
+                    if (row instanceof GboardPatchesSettingsContract.ToggleRow) {
+                        foundToggle = true;
+                    } else if (row instanceof GboardPatchesSettingsContract.NavigationRow) {
+                        foundNavigation = true;
+                    }
+                }
+            }
+        }
+        Assert.assertTrue("Root Advanced Settings must expose TinyASR quick toggle", foundToggle);
+        Assert.assertTrue("Root Advanced Settings must expose TinyASR full settings navigation", foundNavigation);
+    }
 
     @Test
     public void parsesCommitPartialAndTinyparReplaceEventsAccurately() {

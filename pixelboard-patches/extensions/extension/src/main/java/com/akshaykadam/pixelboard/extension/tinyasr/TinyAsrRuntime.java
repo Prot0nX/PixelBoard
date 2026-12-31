@@ -86,9 +86,7 @@ public final class TinyAsrRuntime {
 
     private static TinyAsrVoiceOverlay activeOverlay;
     private static TinyAsrModelStorage.ResolvedModel activeModel;
-    private static final StringBuilder sessionCommittedText = new StringBuilder();
-    private static String lastDictatedText = "";
-    private static boolean hasActiveComposingText;
+    private static final TinyAsrEditorSession EDITOR_SESSION = new TinyAsrEditorSession();
 
     private TinyAsrRuntime() {
     }
@@ -245,8 +243,7 @@ public final class TinyAsrRuntime {
             View micView,
             TinyAsrModelStorage.ResolvedModel resolved) {
         activeModel = resolved;
-        sessionCommittedText.setLength(0);
-        hasActiveComposingText = false;
+        EDITOR_SESSION.resetForNewSession();
 
         if (activeOverlay == null) {
             activeOverlay = new TinyAsrVoiceOverlay(context, new TinyAsrVoiceOverlay.Callbacks() {
@@ -278,7 +275,7 @@ public final class TinyAsrRuntime {
             });
         }
 
-        activeOverlay.show(keyboardView, resolved.exactLanguageCode, !lastDictatedText.isEmpty());
+        activeOverlay.show(keyboardView, resolved.exactLanguageCode, EDITOR_SESSION.hasUndoableText());
 
         String ctxTitle = null;
         String ctxDesc = null;
@@ -417,7 +414,7 @@ public final class TinyAsrRuntime {
         });
     }
 
-    // ===== INPUT CONNECTION TEXT COMMIT / COMPOSING / REPLACE / UNDO =====
+    // ===== INPUT CONNECTION TEXT COMMIT / DIFFING / REPLACE / UNDO =====
     private static void applyParsedBatchToEditor(
             Context context, TinyAsrEventParser.ParsedBatch batch, boolean isFinal) {
         if (batch == null) {
@@ -427,70 +424,8 @@ public final class TinyAsrRuntime {
         if (ic == null) {
             return;
         }
-
-        try {
-            ic.beginBatchEdit();
-            if (batch.hasReplace) {
-                // Full-context paragraphing replace emitted by tinypar on finish.
-                boolean needsLeadingSpace = shouldPrependSpaceBeforeSessionStart(ic, sessionCommittedText.length());
-                String fullFormatted = TinyAsrEventParser.formatWords(batch.replacedWords, needsLeadingSpace);
-                if (hasActiveComposingText) {
-                    ic.setComposingText("", 1);
-                    ic.finishComposingText();
-                    hasActiveComposingText = false;
-                }
-                if (sessionCommittedText.length() > 0 && canSafelyDeleteCommittedTail(ic, sessionCommittedText.toString())) {
-                    ic.deleteSurroundingText(sessionCommittedText.length(), 0);
-                    sessionCommittedText.setLength(0);
-                }
-                if (!fullFormatted.isEmpty()) {
-                    ic.commitText(fullFormatted, 1);
-                    sessionCommittedText.append(fullFormatted);
-                    lastDictatedText = sessionCommittedText.toString();
-                }
-                updateOverlayPreview(context, fullFormatted);
-            } else {
-                if (!batch.committedWords.isEmpty()) {
-                    boolean needsLeadingSpace = needsSpaceBeforeInsertion(ic);
-                    String committed = TinyAsrEventParser.formatWords(batch.committedWords, needsLeadingSpace);
-                    if (hasActiveComposingText) {
-                        ic.setComposingText("", 1);
-                        ic.finishComposingText();
-                        hasActiveComposingText = false;
-                    }
-                    if (!committed.isEmpty()) {
-                        ic.commitText(committed, 1);
-                        sessionCommittedText.append(committed);
-                        lastDictatedText = sessionCommittedText.toString();
-                        updateOverlayPreview(context, committed);
-                    }
-                }
-                if (batch.hasPartial && !isFinal) {
-                    boolean needsLeadingSpace = needsSpaceBeforeInsertion(ic);
-                    String partial = TinyAsrEventParser.formatPartial(
-                            batch.partialOpen, batch.partialTail, needsLeadingSpace);
-                    if (!partial.isEmpty()) {
-                        ic.setComposingText(partial, 1);
-                        hasActiveComposingText = true;
-                        updateOverlayPreview(context, partial.trim());
-                    } else if (hasActiveComposingText) {
-                        ic.setComposingText("", 1);
-                        ic.finishComposingText();
-                        hasActiveComposingText = false;
-                    }
-                } else if (isFinal && hasActiveComposingText) {
-                    ic.finishComposingText();
-                    hasActiveComposingText = false;
-                }
-            }
-        } catch (Throwable throwable) {
-            Log.w(TAG, "Failed updating InputConnection with TinyASR text", throwable);
-        } finally {
-            try {
-                ic.endBatchEdit();
-            } catch (Throwable ignored) {
-            }
-        }
+        String preview = EDITOR_SESSION.applyBatch(ic, batch, isFinal);
+        updateOverlayPreview(context, preview);
     }
 
     private static void updateOverlayPreview(Context context, String text) {
@@ -498,89 +433,17 @@ public final class TinyAsrRuntime {
             if (text != null && !text.trim().isEmpty()) {
                 activeOverlay.updateStatus(text.trim());
             }
-            activeOverlay.updateUndoVisible(!lastDictatedText.isEmpty());
+            activeOverlay.updateUndoVisible(EDITOR_SESSION.hasUndoableText());
         }
     }
 
     private static void clearComposingInEditor() {
-        InputConnection ic = currentInputConnection();
-        if (ic != null && hasActiveComposingText) {
-            try {
-                ic.setComposingText("", 1);
-                ic.finishComposingText();
-            } catch (Throwable ignored) {
-            }
-        }
-        hasActiveComposingText = false;
+        EDITOR_SESSION.cancelAndClearPartial(currentInputConnection());
     }
 
     private static void undoLastDictation() {
-        InputConnection ic = currentInputConnection();
-        if (ic == null) {
-            return;
-        }
-        String target = sessionCommittedText.length() > 0
-                ? sessionCommittedText.toString() : lastDictatedText;
-        if (target == null || target.isEmpty()) {
-            return;
-        }
-        try {
-            ic.beginBatchEdit();
-            if (hasActiveComposingText) {
-                ic.setComposingText("", 1);
-                ic.finishComposingText();
-                hasActiveComposingText = false;
-            }
-            if (canSafelyDeleteCommittedTail(ic, target)) {
-                ic.deleteSurroundingText(target.length(), 0);
-                sessionCommittedText.setLength(0);
-                lastDictatedText = "";
-                if (activeOverlay != null) {
-                    activeOverlay.updateUndoVisible(false);
-                }
-            }
-        } catch (Throwable ignored) {
-        } finally {
-            try {
-                ic.endBatchEdit();
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
-    private static boolean needsSpaceBeforeInsertion(InputConnection ic) {
-        try {
-            CharSequence before = ic.getTextBeforeCursor(2, 0);
-            if (before == null || before.length() == 0) {
-                return false;
-            }
-            char last = before.charAt(before.length() - 1);
-            return !Character.isWhitespace(last) && last != '(' && last != '[' && last != '{'
-                    && last != '"' && last != '«' && last != '\u200C';
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private static boolean shouldPrependSpaceBeforeSessionStart(InputConnection ic, int sessionChars) {
-        try {
-            CharSequence before = ic.getTextBeforeCursor(sessionChars + 1, 0);
-            if (before == null || before.length() <= sessionChars) {
-                return false;
-            }
-            char beforeStart = before.charAt(before.length() - sessionChars - 1);
-            return !Character.isWhitespace(beforeStart);
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private static boolean canSafelyDeleteCommittedTail(InputConnection ic, String expectedTail) {
-        try {
-            CharSequence actual = ic.getTextBeforeCursor(expectedTail.length(), 0);
-            return actual != null && expectedTail.contentEquals(actual);
-        } catch (Throwable ignored) {
-            return false;
+        if (EDITOR_SESSION.undoLastDictation(currentInputConnection()) && activeOverlay != null) {
+            activeOverlay.updateUndoVisible(false);
         }
     }
 
@@ -995,10 +858,11 @@ public final class TinyAsrRuntime {
     private static void openTinyAsrSettings(Context context) {
         try {
             Intent intent = new Intent(context, GboardPatchesSettingsActivity.class);
+            intent.setAction(GboardPatchesSettingsActivity.ACTION_TINYASR);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(intent);
         } catch (Throwable throwable) {
-            Log.w(TAG, "Failed to open PixelBoard Advanced Settings", throwable);
+            Log.w(TAG, "Failed to open PixelBoard TinyASR Settings", throwable);
         }
     }
 
