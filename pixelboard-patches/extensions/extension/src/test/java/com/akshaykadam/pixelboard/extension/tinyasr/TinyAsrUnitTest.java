@@ -255,14 +255,12 @@ public final class TinyAsrUnitTest {
 
     @Test
     public void resumesInterruptedDownloadWithHttpRangeAndVerifiesSha256AndRejectsTampering() throws Exception {
-        // Build a valid gzipped TZF test payload (> 64 KB so pause/resume clearly crosses chunk boundaries).
+        // Build an incompressible gzipped TZF test payload (~128 KB) so pause/resume crosses chunks.
         byte[] rawPayload = new byte[128 * 1024];
+        new java.util.Random(1337L).nextBytes(rawPayload);
         rawPayload[0] = 'T';
         rawPayload[1] = 'Z';
         rawPayload[2] = 'F';
-        for (int i = 3; i < rawPayload.length; i++) {
-            rawPayload[i] = (byte) ((i * 31 + 17) & 0xFF);
-        }
         ByteArrayOutputStream gzBaos = new ByteArrayOutputStream();
         try (GZIPOutputStream gzos = new GZIPOutputStream(gzBaos)) {
             gzos.write(rawPayload);
@@ -365,7 +363,8 @@ public final class TinyAsrUnitTest {
                         pauseControl);
                 Assert.fail("Expected DownloadPausedException");
             } catch (TinyAsrModelStorage.DownloadPausedException expected) {
-                Assert.assertTrue("Paused .part file must be preserved", partFile.isFile() && partFile.length() > 0L);
+                Assert.assertTrue("Paused .part file must be preserved mid-download",
+                        partFile.isFile() && partFile.length() > 0L && partFile.length() < gzBytes.length);
                 Assert.assertFalse("Target file must not exist while paused", target.exists());
             }
 

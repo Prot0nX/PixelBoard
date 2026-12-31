@@ -8,6 +8,7 @@ import android.Manifest;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -144,7 +145,8 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
         boolean noiseSuppression = TinyAsrSettings.isNoiseSuppressionEnabled(context);
         String customVocab = TinyAsrSettings.getCustomVocabulary(context);
         String mirror = TinyAsrSettings.getCustomMirrorUrl(context);
-        boolean micPerm = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+        boolean micPerm = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                || context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 == PackageManager.PERMISSION_GRANTED;
 
         List<TinyAsrModelStorage.InstalledModel> installed =

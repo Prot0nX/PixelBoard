@@ -1038,8 +1038,9 @@ public final class TinyAsrRuntime {
 
     private static boolean hasRecordAudioPermission(Context context) {
         return context != null
-                && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                == PackageManager.PERMISSION_GRANTED;
+                && (Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                || context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED);
     }
 
     private static void openTinyAsrSettings(Context context) {
