@@ -55,10 +55,35 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x pixelboard-patches/gradlew
 
+      - name: Configure Google Maven Central Mirror for CI
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat <<'EOF' > ~/.gradle/init.d/maven-central-mirror.gradle
+          allprojects {
+              repositories {
+                  maven {
+                      name = "GoogleMavenCentralMirror"
+                      url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+                  }
+              }
+          }
+          EOF
+
+      - name: Cache Gradle & Robolectric Dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.robolectric
+          key: ${{ runner.os }}-gradle-robolectric-${{ hashFiles('pixelboard-patches/**/*.gradle*', 'pixelboard-patches/gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-robolectric-
+
       - name: Run Unit Tests & Wiring Verification
         run: |
           cd pixelboard-patches
-          ./gradlew test --info
+          ./gradlew test --info -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000 -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
 
       - name: Upload Unit Test Results
         if: always()
