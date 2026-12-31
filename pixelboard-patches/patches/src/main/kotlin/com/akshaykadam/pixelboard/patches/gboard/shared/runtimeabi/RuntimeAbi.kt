@@ -82,6 +82,10 @@ internal enum class RuntimeCallId(internal val encodedAbi: String) {
     CUSTOM_THEME_ON_BIND_CARD("Lcom/akshaykadam/pixelboard/extension/themes/GboardCustomThemeRuntime;->onBindAddOrImportCard(Ljava/lang/Object;Landroid/view/View;)V"),
     CUSTOM_THEME_ON_IMPORT_CLICKED("Lcom/akshaykadam/pixelboard/extension/themes/GboardCustomThemeRuntime;->onImportTileClicked(Ljava/lang/Object;Ljava/lang/Object;)Z"),
     CUSTOM_THEME_SYNC_SECTION("Lcom/akshaykadam/pixelboard/extension/themes/GboardCustomThemeRuntime;->syncCustomThemeSection(Landroid/content/Context;Ljava/lang/Object;)V"),
+    TINYASR_RUNTIME_ON_IME_START_INPUT_VIEW("Lcom/akshaykadam/pixelboard/extension/tinyasr/TinyAsrRuntime;->onImeStartInputView(Landroid/inputmethodservice/InputMethodService;Landroid/view/inputmethod/EditorInfo;)V"),
+    TINYASR_RUNTIME_ON_IME_FINISH_INPUT_VIEW("Lcom/akshaykadam/pixelboard/extension/tinyasr/TinyAsrRuntime;->onImeFinishInputView(Landroid/inputmethodservice/InputMethodService;)V"),
+    TINYASR_RUNTIME_ON_IME_COMPUTE_INSETS("Lcom/akshaykadam/pixelboard/extension/tinyasr/TinyAsrRuntime;->onImeComputeInsets(Landroid/inputmethodservice/InputMethodService;)V"),
+    TINYASR_RUNTIME_ON_KEYBOARD_VIEW_TOUCH("Lcom/akshaykadam/pixelboard/extension/tinyasr/TinyAsrRuntime;->onKeyboardViewTouch(Landroid/view/View;Landroid/view/MotionEvent;)Z"),
 }
 
 internal data class RuntimeAbi(

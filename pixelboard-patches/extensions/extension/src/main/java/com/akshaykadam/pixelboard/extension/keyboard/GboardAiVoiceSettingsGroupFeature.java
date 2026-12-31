@@ -18,6 +18,7 @@ import com.akshaykadam.pixelboard.extension.rambler.GboardRamblerVoiceSettingsFe
 import com.akshaykadam.pixelboard.extension.settings.GboardFeatureGroup;
 import com.akshaykadam.pixelboard.extension.settings.GboardPatchesSettingsContract;
 import com.akshaykadam.pixelboard.extension.settings.GboardSettingsText;
+import com.akshaykadam.pixelboard.extension.tinyasr.TinyAsrSettingsFeature;
 import com.akshaykadam.pixelboard.extension.writingtools.GboardAiWritingToolsSettingsFeature;
 
 public final class GboardAiVoiceSettingsGroupFeature
@@ -38,7 +39,8 @@ public final class GboardAiVoiceSettingsGroupFeature
                 Arrays.asList(
                         new GboardAiWritingToolsSettingsFeature(context),
                         new GboardAdvancedVoiceSettingsFeature(context),
-                        new GboardRamblerVoiceSettingsFeature(context)));
+                        new GboardRamblerVoiceSettingsFeature(context),
+                        new TinyAsrSettingsFeature(context)));
     }
 
     @Override

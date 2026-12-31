@@ -1,5 +1,5 @@
 <?xml version="1.0" ?>
-<settings-text locales="en es fr de it pt ru hi ja ko zh ar in tr vi pl nl th uk">
+<settings-text locales="en es fr de it pt ru hi ja ko zh ar in tr vi pl nl th uk fa">
     <string name="gboard_patches_translate_clipboard_title">
         <translation locale="en">Clipboard preview in Translate</translation>
     </string>
@@ -3013,5 +3013,253 @@
         <translation locale="nl">Importeren mislukt: %1$s</translation>
         <translation locale="th">นำเข้าไม่สำเร็จ: %1$s</translation>
         <translation locale="uk">Помилка імпорту: %1$s</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_title">
+        <translation locale="en">TinyASR Offline Voice</translation>
+        <translation locale="fa">تایپ صوتی آفلاین TinyASR</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_summary">
+        <translation locale="en">On-device offline speech-to-text (Persian bundled + 75 downloadable languages).</translation>
+        <translation locale="fa">تبدیل صوت به متن کاملاً آفلاین روی دستگاه (فارسی آماده + ۷۵ زبان قابل دانلود)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_header_summary">
+        <translation locale="en">Fast, private on-device dictation powered by TinyASR with live preview, second-pass accuracy, and smart Gboard/Rambler fallback.</translation>
+        <translation locale="fa">تایپ صوتی سریع و خصوصی روی دستگاه با موتور TinyASR، پیش‌نمایش زنده، اصلاح دقیق پاس دوم و بازگشت هوشمند به Gboard/Rambler.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_section_engine">
+        <translation locale="en">Voice engine &amp; language</translation>
+        <translation locale="fa">موتور صوتی و زبان</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_engine_title">
+        <translation locale="en">Main microphone engine</translation>
+        <translation locale="fa">موتور دکمه میکروفون اصلی</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_engine_summary">
+        <translation locale="en">Choose whether the keyboard mic key uses offline TinyASR or Gboard/Rambler.</translation>
+        <translation locale="fa">انتخاب کنید دکمه میکروفون صفحه‌کلید از TinyASR آفلاین استفاده کند یا از Gboard/Rambler.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_engine_tinyasr">
+        <translation locale="en">TinyASR Offline</translation>
+        <translation locale="fa">TinyASR آفلاین</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_engine_gboard">
+        <translation locale="en">Gboard / Rambler</translation>
+        <translation locale="fa">Gboard / Rambler</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_fallback_title">
+        <translation locale="en">Smart fallback to Gboard/Rambler</translation>
+        <translation locale="fa">بازگشت هوشمند به Gboard/Rambler</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_fallback_summary">
+        <translation locale="en">Automatically use Gboard/Rambler when the active keyboard language has no installed TinyASR model.</translation>
+        <translation locale="fa">اگر مدل TinyASR برای زبان فعلی کیبورد (مثلاً انگلیسی) نصب نباشد، خودکار از Gboard/Rambler استفاده شود.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_language_title">
+        <translation locale="en">Dictation language</translation>
+        <translation locale="fa">زبان دیکته</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_language_summary">
+        <translation locale="en">Sync automatically with the active keyboard layout or lock a fixed language.</translation>
+        <translation locale="fa">هماهنگ‌سازی خودکار با زبان فعال صفحه‌کلید یا انتخاب یک زبان ثابت.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_language_auto">
+        <translation locale="en">Auto (active keyboard language)</translation>
+        <translation locale="fa">خودکار (زبان فعال صفحه‌کلید)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_section_quality">
+        <translation locale="en">Recognition quality &amp; behavior</translation>
+        <translation locale="fa">کیفیت و رفتار دیکته</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_beam_title">
+        <translation locale="en">Decoding mode</translation>
+        <translation locale="fa">حالت رمزگشایی (دقت)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_beam_summary">
+        <translation locale="en">Beam search (beam=4) refines punctuation and spelling after pauses.</translation>
+        <translation locale="fa">پاس دوم دقیق (beam=4) نقطه‌گذاری و املا را پس از هر مکث اصلاح می‌کند.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_beam_accurate">
+        <translation locale="en">Accurate second-pass (beam=4)</translation>
+        <translation locale="fa">دقیق — پاس دوم (beam=4)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_beam_fast">
+        <translation locale="en">Fast greedy (beam=1)</translation>
+        <translation locale="fa">سریع و کم‌مصرف (beam=1)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_silence_title">
+        <translation locale="en">Auto-stop on silence</translation>
+        <translation locale="fa">توقف خودکار پس از سکوت</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_silence_summary">
+        <translation locale="en">Automatically finish dictation after continuous silence, or stop manually.</translation>
+        <translation locale="fa">پس از مدت مشخصی سکوت ممتد، دیکته به‌صورت خودکار پایان یابد یا فقط دستی متوقف شود.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_silence_manual">
+        <translation locale="en">Off (manual stop)</translation>
+        <translation locale="fa">غیرفعال (توقف دستی)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_para_title">
+        <translation locale="en">Automatic paragraphing (tinypar)</translation>
+        <translation locale="fa">پاراگراف‌بندی خودکار (tinypar)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_para_summary">
+        <translation locale="en">Automatically split long dictations (&gt;300 chars) into clean paragraphs on finish.</translation>
+        <translation locale="fa">تفکیک خودکار متن‌های طولانی (بیش از ۳۰۰ کاراکتر) به پاراگراف‌های منظم در پایان دیکته.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_low_cpu_title">
+        <translation locale="en">Low-CPU battery saver</translation>
+        <translation locale="fa">حالت کاهش مصرف پردازنده و باتری</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_low_cpu_summary">
+        <translation locale="en">Reduce background re-decoding frequency on older devices.</translation>
+        <translation locale="fa">کاهش فرکانس پردازش مجدد در دستگاه‌های قدیمی‌تر برای صرفه‌جویی در باتری.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_section_models">
+        <translation locale="en">Offline language models (75 languages)</translation>
+        <translation locale="fa">مدل‌های زبان آفلاین (۷۵ زبان)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_no_models_title">
+        <translation locale="en">No models installed yet</translation>
+        <translation locale="fa">هنوز مدلی نصب نشده است</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_no_models_summary">
+        <translation locale="en">Tap Run diagnostics to extract the bundled Persian model, or download/import a model below.</translation>
+        <translation locale="fa">برای استخراج مدل فارسی آماده، گزینه بررسی وضعیت را بزنید یا از پایین مدل دانلود/ایمپورت کنید.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_badge_bundled">
+        <translation locale="en">Bundled</translation>
+        <translation locale="fa">پیش‌فرض</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_badge_downloaded">
+        <translation locale="en">Downloaded</translation>
+        <translation locale="fa">دانلودشده</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_badge_imported">
+        <translation locale="en">Imported</translation>
+        <translation locale="fa">ایمپورت‌شده</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_delete_confirm_title">
+        <translation locale="en">Delete offline model?</translation>
+        <translation locale="fa">حذف مدل آفلاین؟</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_delete_confirm_message">
+        <translation locale="en">This removes the local .tzf file to free storage space. You can re-download it anytime.</translation>
+        <translation locale="fa">فایل محلی مدل حذف شده و فضای ذخیره‌سازی آزاد می‌شود. هر زمان بخواهید می‌توانید دوباره دانلود کنید.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_download_title">
+        <translation locale="en">Download language model</translation>
+        <translation locale="fa">دانلود مدل زبان جدید</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_download_summary">
+        <translation locale="en">Choose from 75 languages (~30–38 MB each) via GitHub / HuggingFace.</translation>
+        <translation locale="fa">انتخاب از میان ۷۵ زبان (~۳۰ تا ۳۸ مگابایت) از GitHub یا HuggingFace.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_download_in_progress">
+        <translation locale="en">Downloading model (tap to cancel)</translation>
+        <translation locale="fa">در حال دانلود مدل (برای لغو لمس کنید)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_download_done">
+        <translation locale="en">Model ready</translation>
+        <translation locale="fa">مدل با موفقیت آماده شد</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_download_failed">
+        <translation locale="en">Download failed</translation>
+        <translation locale="fa">خطا در دانلود مدل</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_import_title">
+        <translation locale="en">Import local model (.tzf / .tzf.gz)</translation>
+        <translation locale="fa">ایمپورت مدل از حافظه (.tzf / .tzf.gz)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_import_summary">
+        <translation locale="en">Load a TinyASR model file directly from your device storage without internet.</translation>
+        <translation locale="fa">افزودن فایل مدل TinyASR از حافظه گوشی بدون نیاز به اینترنت.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_import_done">
+        <translation locale="en">Model imported</translation>
+        <translation locale="fa">مدل با موفقیت ایمپورت شد</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_import_failed">
+        <translation locale="en">Import failed</translation>
+        <translation locale="fa">خطا در ایمپورت مدل</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_mirror_title">
+        <translation locale="en">Custom download mirror URL (optional)</translation>
+        <translation locale="fa">آدرس میرور دلخواه دانلود (اختیاری)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_mirror_default">
+        <translation locale="en">Default (GitHub + HuggingFace fallback)</translation>
+        <translation locale="fa">پیش‌فرض (GitHub با جایگزین HuggingFace)</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_mirror_invalid">
+        <translation locale="en">Mirror URL must start with https:// or http://</translation>
+        <translation locale="fa">آدرس میرور باید با https:// یا http:// شروع شود</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_section_diagnostics">
+        <translation locale="en">Permissions &amp; diagnostics</translation>
+        <translation locale="fa">مجوزها و بررسی وضعیت</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_grant_mic_title">
+        <translation locale="en">Grant Microphone Permission</translation>
+        <translation locale="fa">اعطای مجوز میکروفون</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_grant_mic_summary">
+        <translation locale="en">Required for offline TinyASR audio recording.</translation>
+        <translation locale="fa">برای ضبط صدا توسط موتور آفلاین TinyASR ضروری است.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_mic_granted">
+        <translation locale="en">Microphone permission granted</translation>
+        <translation locale="fa">مجوز میکروفون تأیید شد</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_mic_denied">
+        <translation locale="en">Microphone permission denied</translation>
+        <translation locale="fa">مجوز میکروفون رد شد</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_diagnostics_title">
+        <translation locale="en">Verify TinyASR engine &amp; model</translation>
+        <translation locale="fa">بررسی سلامت موتور و استخراج مدل</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_diagnostics_summary">
+        <translation locale="en">Test native library loading, extract bundled Persian model, and verify inference readiness.</translation>
+        <translation locale="fa">تست کتابخانه بومی، استخراج مدل پیش‌فرض فارسی و بررسی آمادگی کامل موتور.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_diagnostics_running">
+        <translation locale="en">Checking TinyASR engine…</translation>
+        <translation locale="fa">در حال بررسی موتور TinyASR…</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_status_loading">
+        <translation locale="en">Loading offline model…</translation>
+        <translation locale="fa">در حال بارگذاری مدل آفلاین…</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_status_listening">
+        <translation locale="en">Listening (TinyASR offline)…</translation>
+        <translation locale="fa">در حال گوش دادن (آفلاین)…</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_status_finalizing">
+        <translation locale="en">Refining transcript…</translation>
+        <translation locale="fa">در حال بازبینی نهایی متن…</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_overlay_done">
+        <translation locale="en">Done</translation>
+        <translation locale="fa">پایان</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_overlay_cancel">
+        <translation locale="en">Cancel</translation>
+        <translation locale="fa">لغو</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_overlay_switch_gboard">
+        <translation locale="en">Gboard</translation>
+        <translation locale="fa">Gboard</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_overlay_undo">
+        <translation locale="en">Undo</translation>
+        <translation locale="fa">واگرد</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_permission_needed">
+        <translation locale="en">Please grant Microphone permission in PixelBoard Advanced Settings for TinyASR.</translation>
+        <translation locale="fa">لطفاً مجوز میکروفون را از تنظیمات پیشرفته PixelBoard برای TinyASR فعال کنید.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_no_model_toast">
+        <translation locale="en">No TinyASR language model installed. Open TinyASR settings to download one.</translation>
+        <translation locale="fa">هیچ مدل TinyASR نصب نیست. از تنظیمات پیشرفته مدل زبان را دانلود کنید.</translation>
     </string>
 </settings-text>

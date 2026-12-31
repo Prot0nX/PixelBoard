@@ -34,3 +34,9 @@ docs/bug-triage-2026-12-16.md
 docs/release-verification.md
 tools/test_verify_release.py
 tools/verify_release.py
+
+# TinyASR native build artifacts and fetched model bundles (built/fetched at build time)
+tinyasr-jni/vendor/tinyasr/target/
+tinyasr-jni/build/
+pixelboard-patches/patches/src/main/resources/tinyasr/lib/
+pixelboard-patches/patches/src/main/resources/tinyasr/models/

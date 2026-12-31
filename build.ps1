@@ -1,0 +1,200 @@
+#!/usr/bin/env pwsh
+<#
+.SYNOPSIS
+    Windows automated build & patch script for PixelBoard with TinyASR offline voice support.
+.EXAMPLE
+    .\build.ps1 -Rebuild
+    .\build.ps1 -Rebuild -InputApk "input\gboard-18.8.4.apkm"
+#>
+param(
+    [switch]$Rebuild,
+    [switch]$RebuildNative,
+    [switch]$SkipTests,
+    [string]$InputApk = ""
+)
+
+$ErrorActionPreference = 'Stop'
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $ScriptDir
+
+if (-not $env:ANDROID_HOME) {
+    $defaultSdk = Join-Path $env:LOCALAPPDATA "Android\Sdk"
+    if (Test-Path $defaultSdk) {
+        $env:ANDROID_HOME = $defaultSdk
+    }
+}
+
+$NativeSo = Join-Path $ScriptDir "pixelboard-patches\patches\src\main\resources\tinyasr\lib\arm64-v8a\libtinyasr_jni.so"
+$ModelManifest = Join-Path $ScriptDir "pixelboard-patches\patches\src\main\resources\tinyasr\models\manifest.json"
+$MppPath = Join-Path $ScriptDir "patches\PixelBoard.mpp"
+
+$versionLine = Select-String -Path "pixelboard-patches\gradle.properties" -Pattern "^version\s*=" | Select-Object -First 1
+$PatchVersion = ($versionLine.Line -split "=", 2)[1].Trim()
+
+if ($Rebuild -or -not (Test-Path $MppPath)) {
+    if ($RebuildNative -or -not (Test-Path $NativeSo)) {
+        Write-Host "=== Building TinyASR Native JNI Library (arm64-v8a) ==="
+        & .\tinyasr-jni\build-android.ps1
+    }
+    if (-not (Test-Path $ModelManifest)) {
+        Write-Host "=== Fetching Default Bundled TinyASR Models ==="
+        python .\tools\fetch_tinyasr_models.py
+        if ($LASTEXITCODE -ne 0) { throw "Failed to fetch TinyASR models" }
+    }
+
+    if (-not $env:GITHUB_TOKEN -and (Get-Command gh -ErrorAction SilentlyContinue)) {
+        $token = (gh auth token 2>$null)
+        if ($token) {
+            $env:GITHUB_TOKEN = $token.Trim()
+            if (-not $env:GITHUB_ACTOR) {
+                $env:GITHUB_ACTOR = (gh api user --jq .login 2>$null).Trim()
+            }
+        }
+    }
+
+    Push-Location (Join-Path $ScriptDir "pixelboard-patches")
+    try {
+        if (-not $SkipTests) {
+            Write-Host "=== Running PixelBoard Gradle Tests ==="
+            & .\gradlew.bat test
+            if ($LASTEXITCODE -ne 0) { throw "Gradle tests failed" }
+        }
+        Write-Host "=== Compiling PixelBoard Patch Bundle (.mpp) ==="
+        & .\gradlew.bat :patches:buildAndroid
+        if ($LASTEXITCODE -ne 0) { throw "Gradle :patches:buildAndroid failed" }
+    } finally {
+        Pop-Location
+    }
+
+    $CompiledMpp = Join-Path $ScriptDir "pixelboard-patches\patches\build\libs\patches-$PatchVersion.mpp"
+    if (-not (Test-Path $CompiledMpp)) {
+        $CompiledMpp = Get-ChildItem (Join-Path $ScriptDir "pixelboard-patches\patches\build\libs\patches-*.mpp") |
+            Where-Object { $_.Name -notmatch 'javadoc|sources' } |
+            Select-Object -First 1 -ExpandProperty FullName
+    }
+    if (-not $CompiledMpp -or -not (Test-Path $CompiledMpp)) {
+        throw "Compiled .mpp bundle not found"
+    }
+    New-Item -ItemType Directory -Force -Path "patches" | Out-Null
+    Copy-Item -Force $CompiledMpp $MppPath
+    if ($PatchVersion) {
+        Copy-Item -Force $CompiledMpp "patches\patches-$PatchVersion.mpp"
+    }
+    Write-Host "Patch bundle built & synced to: $MppPath"
+}
+
+if (-not $InputApk) {
+    foreach ($candidate in @("input\gboard-18.8.4.apkm", "input\gboard-18.8.4.apk", "input\gboard-18.6.10-merged.apk", "input\gboard.apk")) {
+        if (Test-Path $candidate) {
+            $InputApk = $candidate
+            break
+        }
+    }
+}
+
+if (-not $InputApk -or -not (Test-Path $InputApk)) {
+    Write-Host "Note: No stock Gboard APK/APKM found in input\. Patch bundle (.mpp) is ready; pass -InputApk <path> to build PixelBoard.apk."
+    exit 0
+}
+
+$JavaBin = (Get-Command java -ErrorAction Stop).Source
+$KeytoolBin = Join-Path (Split-Path -Parent $JavaBin) "keytool.exe"
+if (-not (Test-Path $KeytoolBin)) {
+    $KeytoolBin = (Get-Command keytool -ErrorAction Stop).Source
+}
+
+New-Item -ItemType Directory -Force -Path "output", "tools\patcher-data" | Out-Null
+$KeystorePath = if ($env:PIXELBOARD_KEYSTORE_PATH) { $env:PIXELBOARD_KEYSTORE_PATH } else { "tools\patcher-data\pixelboard.keystore" }
+$KeystoreAlias = if ($env:PIXELBOARD_KEYSTORE_ALIAS) { $env:PIXELBOARD_KEYSTORE_ALIAS } else { "pixelboard" }
+$KeystorePassword = $env:PIXELBOARD_KEYSTORE_PASSWORD
+$PasswordFile = "tools\patcher-data\.keystore-password"
+
+if (-not (Test-Path $KeystorePath)) {
+    if (-not $KeystorePassword) {
+        $KeystorePassword = (python -c "import secrets; print(secrets.token_urlsafe(24))").Trim()
+        Set-Content -NoNewline -Path $PasswordFile -Value $KeystorePassword
+    }
+    Write-Host "Generating local development keystore at $KeystorePath..."
+    & $KeytoolBin -genkeypair `
+        -keystore $KeystorePath -alias $KeystoreAlias `
+        -keyalg RSA -keysize 2048 -validity 10000 `
+        -storepass $KeystorePassword -keypass $KeystorePassword `
+        -dname "CN=PixelBoard Dev, OU=PixelBoard, O=PixelBoard, L=Unknown, ST=Unknown, C=US" | Out-Null
+} elseif (-not $KeystorePassword) {
+    if (Test-Path $PasswordFile) {
+        $KeystorePassword = (Get-Content -Raw $PasswordFile).Trim()
+    } else {
+        throw "Set PIXELBOARD_KEYSTORE_PASSWORD for $KeystorePath"
+    }
+}
+$KeyPassword = if ($env:PIXELBOARD_KEY_PASSWORD) { $env:PIXELBOARD_KEY_PASSWORD } else { $KeystorePassword }
+
+$StageDir = Join-Path $ScriptDir ("output\.pixelboard-build-" + [System.Guid]::NewGuid().ToString("N").Substring(0, 8))
+New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
+try {
+    $ResolvedInput = (Resolve-Path $InputApk).Path
+    if ($ResolvedInput.EndsWith(".apkm", [System.StringComparison]::OrdinalIgnoreCase)) {
+        if (-not (Test-Path "tools\APKEditor.jar")) {
+            throw "tools\APKEditor.jar is required to merge .apkm bundles."
+        }
+        $StageApkm = Join-Path $StageDir "input.apkm"
+        $MergedApk = Join-Path $StageDir "merged.apk"
+        Copy-Item -Force $ResolvedInput $StageApkm
+        & $JavaBin -jar tools\APKEditor.jar m -i $StageApkm -o $MergedApk -validate-modules
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $MergedApk)) { throw "APKEditor merge failed" }
+        $ResolvedInput = $MergedApk
+    }
+
+    $CertDigest = (python -c @"
+import hashlib, subprocess, sys
+raw = subprocess.check_output([r'$KeytoolBin', '-exportcert', '-keystore', r'$KeystorePath', '-alias', r'$KeystoreAlias', '-storepass', r'$KeystorePassword'])
+print(hashlib.sha256(raw).hexdigest())
+"@).Trim()
+
+    $StageOptions = Join-Path $StageDir "options.json"
+    python -c @"
+import json
+with open('options.json', encoding='utf-8') as f:
+    profiles = json.load(f)
+for profile in profiles:
+    patch = profile['patches'].get('Package Rename')
+    if patch is not None:
+        patch.setdefault('options', {})['signing_certificate_sha256'] = '$CertDigest'
+with open(r'$StageOptions', 'w', encoding='utf-8') as f:
+    json.dump(profiles, f)
+"@
+
+    $StageApk = Join-Path $StageDir "PixelBoard.apk"
+    $StageResult = Join-Path $StageDir "patching-result.json"
+
+    Write-Host "=== Patching $ResolvedInput ==="
+    & $JavaBin "-Dpixelboard.includeUpdater=false" -jar tools\patcher.jar patch `
+        "--patches=$MppPath" `
+        "--options-file=$StageOptions" `
+        "--striplibs=arm64-v8a" `
+        "--signer=PixelBoard" `
+        "--keystore=$KeystorePath" `
+        "--keystore-password=$KeystorePassword" `
+        "--keystore-entry-alias=$KeystoreAlias" `
+        "--keystore-entry-password=$KeyPassword" `
+        "--temporary-files-path=tools\patcher-data\tmp" `
+        "-o=$StageApk" `
+        "-r=$StageResult" `
+        $ResolvedInput
+    if ($LASTEXITCODE -ne 0) { throw "patcher.jar failed" }
+
+    $env:PIXELBOARD_KEYSTORE_ALIAS = $KeystoreAlias
+    $env:PIXELBOARD_KEYSTORE_PASSWORD = $KeystorePassword
+    $env:PIXELBOARD_KEY_PASSWORD = $KeyPassword
+    python tools\sanitize_apk_resources.py $StageApk $ResolvedInput $KeystorePath
+    if ($LASTEXITCODE -ne 0) { throw "sanitize_apk_resources.py failed" }
+
+    Move-Item -Force $StageApk "output\PixelBoard.apk"
+    Move-Item -Force $StageResult "output\patching-result.json"
+    if ($PatchVersion) {
+        Copy-Item -Force "output\PixelBoard.apk" "output\PixelBoard-$PatchVersion.apk"
+    }
+    Write-Host "Successfully built output\PixelBoard.apk!"
+} finally {
+    Remove-Item -Recurse -Force $StageDir -ErrorAction SilentlyContinue
+}

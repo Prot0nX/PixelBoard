@@ -16,24 +16,29 @@ import zipfile
 import subprocess
 
 def find_sdk_tool(tool_name):
-    # Check environment variables
-    for env_var in ['ANDROID_HOME', 'ANDROID_SDK_ROOT']:
-        val = os.environ.get(env_var)
-        if val:
-            candidates = sorted(glob.glob(os.path.join(val, 'build-tools', '*', tool_name)), reverse=True)
+    names = [tool_name]
+    if os.name == 'nt':
+        names = [f'{tool_name}.exe', f'{tool_name}.bat', tool_name]
+
+    search_roots = [
+        os.environ.get('ANDROID_HOME'),
+        os.environ.get('ANDROID_SDK_ROOT'),
+        os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Android', 'Sdk') if os.name == 'nt' else None,
+        os.path.expanduser('~/Library/Android/sdk'),
+        os.path.expanduser('~/Android/Sdk'),
+    ]
+    for root in search_roots:
+        if not root or not os.path.isdir(root):
+            continue
+        for name in names:
+            candidates = sorted(glob.glob(os.path.join(root, 'build-tools', '*', name)), reverse=True)
             if candidates:
                 return candidates[0]
 
-    # Check default macOS path
-    default_path = os.path.expanduser('~/Library/Android/sdk/build-tools')
-    candidates = sorted(glob.glob(os.path.join(default_path, '*', tool_name)), reverse=True)
-    if candidates:
-        return candidates[0]
-
-    # Check which
-    which_path = shutil.which(tool_name)
-    if which_path:
-        return which_path
+    for name in names:
+        which_path = shutil.which(name)
+        if which_path:
+            return which_path
 
     return None
 
@@ -119,9 +124,13 @@ def sanitize_apk(target_apk, input_apk, keystore_path):
 
     print(f"🔍 Checking {target_apk} against {input_apk} for stock XML restoration...")
     entries_to_restore = {}
+    compressed_native_libs = set()
     with zipfile.ZipFile(input_apk, 'r') as zin, zipfile.ZipFile(target_apk, 'r') as zout:
         in_names = set(zin.namelist())
-        for name in zout.namelist():
+        for info in zout.infolist():
+            name = info.filename
+            if name.startswith('lib/') and name.endswith('.so') and info.compress_type != zipfile.ZIP_STORED:
+                compressed_native_libs.add(name)
             if name.endswith('.xml'):
                 # Always preserve newly added PixelBoard XML resources
                 if name not in in_names:
@@ -144,13 +153,23 @@ def sanitize_apk(target_apk, input_apk, keystore_path):
 
     with tempfile.TemporaryDirectory(prefix='.pixelboard-apk-', dir=os.path.dirname(os.path.abspath(target_apk))) as workdir:
         source_apk = target_apk
-        if entries_to_restore:
-            print(f"🔧 Restoring {len(entries_to_restore)} pristine stock XML resource(s) from input APK...")
+        if entries_to_restore or compressed_native_libs:
+            if entries_to_restore:
+                print(f"🔧 Restoring {len(entries_to_restore)} pristine stock XML resource(s) from input APK...")
+            if compressed_native_libs:
+                print(f"📦 Repacking {len(compressed_native_libs)} native .so library(s) as uncompressed ZIP_STORED for 16KB alignment...")
             source_apk = os.path.join(workdir, 'restored.apk')
             with zipfile.ZipFile(target_apk, 'r') as original, zipfile.ZipFile(source_apk, 'w') as restored:
                 for entry in original.infolist():
                     data = entries_to_restore.get(entry.filename)
-                    restored.writestr(entry, original.read(entry) if data is None else data)
+                    payload = original.read(entry) if data is None else data
+                    if entry.filename in compressed_native_libs:
+                        new_info = zipfile.ZipInfo(entry.filename, date_time=entry.date_time)
+                        new_info.compress_type = zipfile.ZIP_STORED
+                        new_info.external_attr = entry.external_attr
+                        restored.writestr(new_info, payload, compress_type=zipfile.ZIP_STORED)
+                    else:
+                        restored.writestr(entry, payload)
 
         aligned_apk = os.path.join(workdir, 'aligned.apk')
         signed_apk = os.path.join(workdir, 'signed.apk')

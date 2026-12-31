@@ -43,6 +43,8 @@ import com.akshaykadam.pixelboard.patches.gboard.features.language.gboardLanguag
 import com.akshaykadam.pixelboard.patches.gboard.features.phenotype.gboardPhenotypeBaselinePatch
 import com.akshaykadam.pixelboard.patches.gboard.features.translate.gboardTranslateLimitPatch
 import com.akshaykadam.pixelboard.patches.gboard.features.themes.gboardCustomThemePatch
+import com.akshaykadam.pixelboard.patches.gboard.features.tinyasr.gboardTinyAsrBytecodePatch
+import com.akshaykadam.pixelboard.patches.gboard.features.tinyasr.gboardTinyAsrResourcePatch
 import com.akshaykadam.pixelboard.patches.gboard.features.undo.gboardUndoUnlimitedPatch
 
 internal val gboardPatchesSettingsPatch = resourcePatch(
@@ -78,6 +80,8 @@ internal val gboardPatchesSettingsPatch = resourcePatch(
         gboardSharePixelBoardApkPatch,
         gboardTranslateLimitPatch,
         gboardCustomThemePatch,
+        gboardTinyAsrBytecodePatch,
+        gboardTinyAsrResourcePatch,
         gboardUndoUnlimitedPatch,
     )
 

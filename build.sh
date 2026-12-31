@@ -169,6 +169,14 @@ PATCH_VERSION=$(grep -E "^version\s*=" pixelboard-patches/gradle.properties | cu
 MPP_PATH="patches/PixelBoard.mpp"
 
 if [[ "$REBUILD_PATCH" == true ]] || [[ ! -f "$MPP_PATH" ]]; then
+    echo "=== 🎙️ Building TinyASR Native Library & Fetching Default Models ==="
+    if [[ ! -f "pixelboard-patches/patches/src/main/resources/tinyasr/lib/arm64-v8a/libtinyasr_jni.so" ]] || [[ "${TINYASR_REBUILD_NATIVE:-false}" == "true" ]]; then
+        bash tinyasr-jni/build-android.sh
+    fi
+    if [[ "${TINYASR_SKIP_MODELS:-false}" != "true" ]]; then
+        python3 tools/fetch_tinyasr_models.py
+    fi
+
     echo "=== 🎹 Compiling PixelBoard Patch Bundle from Source ==="
     cd pixelboard-patches
     ./gradlew clean :patches:buildAndroid
