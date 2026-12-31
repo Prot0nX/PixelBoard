@@ -40,3 +40,4 @@ tinyasr-jni/vendor/tinyasr/target/
 tinyasr-jni/build/
 pixelboard-patches/patches/src/main/resources/tinyasr/lib/
 pixelboard-patches/patches/src/main/resources/tinyasr/models/
+output/*.mpp

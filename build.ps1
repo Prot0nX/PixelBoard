@@ -10,7 +10,8 @@ param(
     [switch]$Rebuild,
     [switch]$RebuildNative,
     [switch]$SkipTests,
-    [string]$InputApk = ""
+    [string]$InputApk = "",
+    [string]$MppFile = ""
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,10 +27,16 @@ if (-not $env:ANDROID_HOME) {
 
 $NativeSo = Join-Path $ScriptDir "pixelboard-patches\patches\src\main\resources\tinyasr\lib\arm64-v8a\libtinyasr_jni.so"
 $ModelManifest = Join-Path $ScriptDir "pixelboard-patches\patches\src\main\resources\tinyasr\models\manifest.json"
-$MppPath = Join-Path $ScriptDir "patches\PixelBoard.mpp"
-
 $versionLine = Select-String -Path "pixelboard-patches\gradle.properties" -Pattern "^version\s*=" | Select-Object -First 1
 $PatchVersion = ($versionLine.Line -split "=", 2)[1].Trim()
+$TinyAsrMppPath = Join-Path $ScriptDir "output\PixelBoard-TinyASR-$PatchVersion.mpp"
+$MppPath = if ($MppFile) {
+    $MppFile
+} elseif (-not $Rebuild -and (Test-Path $TinyAsrMppPath)) {
+    $TinyAsrMppPath
+} else {
+    $TinyAsrMppPath
+}
 
 if ($Rebuild -or -not (Test-Path $MppPath)) {
     if ($RebuildNative -or -not (Test-Path $NativeSo)) {
@@ -75,12 +82,10 @@ if ($Rebuild -or -not (Test-Path $MppPath)) {
     if (-not $CompiledMpp -or -not (Test-Path $CompiledMpp)) {
         throw "Compiled .mpp bundle not found"
     }
-    New-Item -ItemType Directory -Force -Path "patches" | Out-Null
-    Copy-Item -Force $CompiledMpp $MppPath
-    if ($PatchVersion) {
-        Copy-Item -Force $CompiledMpp "patches\patches-$PatchVersion.mpp"
-    }
-    Write-Host "Patch bundle built & synced to: $MppPath"
+    New-Item -ItemType Directory -Force -Path "output" | Out-Null
+    Copy-Item -Force $CompiledMpp $TinyAsrMppPath
+    $MppPath = $TinyAsrMppPath
+    Write-Host "Patch bundle built & saved to: $MppPath"
 }
 
 if (-not $InputApk) {
