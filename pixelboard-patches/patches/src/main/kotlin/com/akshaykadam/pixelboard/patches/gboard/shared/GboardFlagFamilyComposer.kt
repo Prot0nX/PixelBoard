@@ -21,6 +21,7 @@ import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
 import java.util.WeakHashMap
 
@@ -177,7 +178,8 @@ private val gboardFlagFamilyComposerPatch = bytecodePatch(
         )
 
         val (targetMethod, targetField) = when {
-            packageMetadata.versionName == GBOARD_1884_RELEASE -> {
+            packageMetadata.versionName == GBOARD_1884_RELEASE ||
+                packageMetadata.versionName == GBOARD_1884_ARMV7_RELEASE -> {
                 GboardMethodTarget("Lomp;", "g", emptyList(), "Ljava/lang/Object;") to
                     GboardFieldTarget("Lomp;", "a", "Ljava/lang/String;")
             }
@@ -219,7 +221,7 @@ private val gboardFlagFamilyComposerPatch = bytecodePatch(
 
         val targetFallbackMethod = GboardMethodTarget(
             classType = when (packageMetadata.versionName) {
-                GBOARD_1884_RELEASE -> "Lomg;"
+                GBOARD_1884_RELEASE, GBOARD_1884_ARMV7_RELEASE -> "Lomg;"
                 GBOARD_1883_RELEASE -> "Lome;"
                 GBOARD_18610_RELEASE, GBOARD_18610_ARMV7_RELEASE -> "Lrqd;"
                 else -> "Lodf;"

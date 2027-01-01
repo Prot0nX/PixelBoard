@@ -8,6 +8,7 @@ import com.akshaykadam.pixelboard.patches.gboard.shared.isRegisterOperation
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.ExternalLabel
 import com.akshaykadam.pixelboard.patches.shared.MutableMethod
@@ -24,7 +25,9 @@ internal val gboardRamblerEditsPromptPatch = bytecodePatch(
     description = "Enable Rambler’s stock Edits prompt in supported Gboard versions.",
 ) {
     execute {
-        if (packageMetadata.versionName == GBOARD_1884_RELEASE) {
+        if (packageMetadata.versionName == GBOARD_1884_RELEASE ||
+            packageMetadata.versionName == GBOARD_1884_ARMV7_RELEASE
+        ) {
             val prompt = findMutableMethodOrThrow(GboardMethodTarget("Lfje;", "a", listOf("I", "Ljava/lang/Runnable;"), "V"))
             val limit = findMutableMethodOrThrow(GboardMethodTarget(
                 "Lfhy;", "apply", listOf("Ljava/lang/Object;"), "Ljava/lang/Object;",

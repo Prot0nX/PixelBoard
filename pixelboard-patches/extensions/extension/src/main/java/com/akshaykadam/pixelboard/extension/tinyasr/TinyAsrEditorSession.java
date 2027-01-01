@@ -51,6 +51,10 @@ final class TinyAsrEditorSession {
         return sessionCommitted.length() > 0 || !lastDictatedText.isEmpty();
     }
 
+    boolean isLivePartialFallbackOnly() {
+        return livePartialFallbackOnly;
+    }
+
     /**
      * Applies a parsed TinyASR event batch to the active editor.
      *

@@ -3254,6 +3254,42 @@
         <translation locale="en">Undo</translation>
         <translation locale="fa">واگرد</translation>
     </string>
+    <string name="gboard_patches_tinyasr_header_status_loading">
+        <translation locale="en">Loading…</translation>
+        <translation locale="fa">بارگذاری…</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_header_status_detecting">
+        <translation locale="en">Detecting…</translation>
+        <translation locale="fa">تشخیص زبان…</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_header_status_listening">
+        <translation locale="en">Listening…</translation>
+        <translation locale="fa">گوش دادن…</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_header_status_finalizing">
+        <translation locale="en">Finalizing…</translation>
+        <translation locale="fa">نهایی‌سازی…</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_overlay_more">
+        <translation locale="en">More options</translation>
+        <translation locale="fa">گزینه‌های بیشتر</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_overlay_back">
+        <translation locale="en">Back</translation>
+        <translation locale="fa">بازگشت</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_overlay_switch_gboard_full">
+        <translation locale="en">Gboard voice</translation>
+        <translation locale="fa">میکروفون Gboard</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_overlay_settings">
+        <translation locale="en">Settings</translation>
+        <translation locale="fa">تنظیمات</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_overlay_lang_auto_short">
+        <translation locale="en">Auto</translation>
+        <translation locale="fa">خودکار</translation>
+    </string>
     <string name="gboard_patches_tinyasr_permission_needed">
         <translation locale="en">Please grant Microphone permission in PixelBoard Advanced Settings for TinyASR.</translation>
         <translation locale="fa">لطفاً مجوز میکروفون را از تنظیمات پیشرفته PixelBoard برای TinyASR فعال کنید.</translation>

@@ -13,6 +13,7 @@ import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
 import org.w3c.dom.Attr
 import org.w3c.dom.Document
@@ -483,7 +484,7 @@ internal fun applySpellCheckerXmlOverride() = with(context) {
             // If it is already a resource reference, keep it so TypedArray.getResourceId() succeeds.
             if (currentLabel == null || !currentLabel.startsWith("@string/")) {
                 val labelId = when (packageMetadata.versionName) {
-                    GBOARD_1883_RELEASE, GBOARD_1884_RELEASE -> "d79"
+                    GBOARD_1883_RELEASE, GBOARD_1884_RELEASE, GBOARD_1884_ARMV7_RELEASE -> "d79"
                     GBOARD_18610_RELEASE, GBOARD_18610_ARMV7_RELEASE -> "d56"
                     else -> "d61"
                 }
@@ -593,7 +594,7 @@ internal fun applyPixelboardStringsOverride(includeUpdater: Boolean = false) = w
 
     val version = packageMetadata.versionName
     val (spellCheckerStringNames, spellCheckerSettingsStringNames, settingsStringNames) = when (version) {
-        GBOARD_1883_RELEASE, GBOARD_1884_RELEASE -> Triple(setOf("string_0x7f140d79"), setOf("string_0x7f140d83"), setOf("string_0x7f140cb4"))
+        GBOARD_1883_RELEASE, GBOARD_1884_RELEASE, GBOARD_1884_ARMV7_RELEASE -> Triple(setOf("string_0x7f140d79"), setOf("string_0x7f140d83"), setOf("string_0x7f140cb4"))
         GBOARD_18610_RELEASE, GBOARD_18610_ARMV7_RELEASE -> Triple(setOf("string_0x7f140d56"), setOf("string_0x7f140d60"), setOf("string_0x7f140c92"))
         else -> Triple(
             setOf("string_0x7f140d61", "string_0x7f140d5e"),

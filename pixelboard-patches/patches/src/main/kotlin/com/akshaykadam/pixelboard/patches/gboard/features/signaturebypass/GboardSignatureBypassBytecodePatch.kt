@@ -30,6 +30,7 @@ import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD_
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
 
 private const val SIGNATURE_UTILS_CLASS = "Lrpv;"
@@ -48,7 +49,8 @@ internal val gboardSignatureBypassBytecodePatch = bytecodePatch(
         if (packageMetadata.versionName == GBOARD_18610_RELEASE ||
             packageMetadata.versionName == GBOARD_18610_ARMV7_RELEASE ||
             packageMetadata.versionName == GBOARD_1883_RELEASE ||
-            packageMetadata.versionName == GBOARD_1884_RELEASE
+            packageMetadata.versionName == GBOARD_1884_RELEASE ||
+            packageMetadata.versionName == GBOARD_1884_ARMV7_RELEASE
         ) {
             return@execute
         }

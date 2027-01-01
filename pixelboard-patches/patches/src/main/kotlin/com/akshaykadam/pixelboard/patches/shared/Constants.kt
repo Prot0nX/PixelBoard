@@ -12,6 +12,7 @@ internal object Constants {
     const val GBOARD_18610_ARMV7_RELEASE = "18.6.10.1002251336-release-armeabi-v7a"
     const val GBOARD_1883_RELEASE = "18.8.3.1022711984-release-arm64-v8a"
     const val GBOARD_1884_RELEASE = "18.8.4.1022711984-release-arm64-v8a"
+    const val GBOARD_1884_ARMV7_RELEASE = "18.8.4.1022711984-release-armeabi-v7a"
     val GBOARD_PATCH_VERSION = PatchBuildInfo.VERSION
 
     val COMPATIBILITY_GBOARD = gboardCompatibility(GboardTargetAdmission.versionNames)
@@ -20,7 +21,8 @@ internal object Constants {
             it == GBOARD_18610_RELEASE ||
                 it == GBOARD_18610_ARMV7_RELEASE ||
                 it == GBOARD_1883_RELEASE ||
-                it == GBOARD_1884_RELEASE
+                it == GBOARD_1884_RELEASE ||
+                it == GBOARD_1884_ARMV7_RELEASE
         },
     )
 

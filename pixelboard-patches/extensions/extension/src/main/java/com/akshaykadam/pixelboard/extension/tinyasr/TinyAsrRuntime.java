@@ -338,19 +338,19 @@ public final class TinyAsrRuntime {
                 if (state == TinyAsrEngine.State.LOADING_MODEL) {
                     activeOverlay.setBusyState(true);
                     activeOverlay.updateStatus(GboardSettingsText.get(
-                            context, R.string.gboard_patches_tinyasr_status_loading));
+                            context, R.string.gboard_patches_tinyasr_header_status_loading));
                 } else if (state == TinyAsrEngine.State.DETECTING_LANGUAGE) {
                     activeOverlay.setBusyState(false);
                     activeOverlay.updateStatus(GboardSettingsText.get(
-                            context, R.string.gboard_patches_tinyasr_status_detecting_lang));
+                            context, R.string.gboard_patches_tinyasr_header_status_detecting));
                 } else if (state == TinyAsrEngine.State.LISTENING) {
                     activeOverlay.setBusyState(false);
                     activeOverlay.updateStatus(GboardSettingsText.get(
-                            context, R.string.gboard_patches_tinyasr_status_listening));
+                            context, R.string.gboard_patches_tinyasr_header_status_listening));
                 } else if (state == TinyAsrEngine.State.FINALIZING) {
                     activeOverlay.setBusyState(true);
                     activeOverlay.updateStatus(GboardSettingsText.get(
-                            context, R.string.gboard_patches_tinyasr_status_finalizing));
+                            context, R.string.gboard_patches_tinyasr_header_status_finalizing));
                 } else if (state == TinyAsrEngine.State.IDLE) {
                     activeOverlay.dismiss();
                     activeOverlay = null;
@@ -574,8 +574,11 @@ public final class TinyAsrRuntime {
 
     private static void updateOverlayPreview(Context context, String text) {
         if (activeOverlay != null) {
-            if (text != null && !text.trim().isEmpty()) {
-                activeOverlay.updateStatus(text.trim());
+            if (EDITOR_SESSION.isLivePartialFallbackOnly() && text != null && !text.trim().isEmpty()) {
+                activeOverlay.updateFallbackPreview(text.trim());
+            } else if (!EDITOR_SESSION.isLivePartialFallbackOnly() && activeOverlay.isFallbackPreviewActive()) {
+                activeOverlay.updateStatus(GboardSettingsText.get(
+                        context, R.string.gboard_patches_tinyasr_header_status_listening));
             }
             activeOverlay.updateUndoVisible(EDITOR_SESSION.hasUndoableText());
         }

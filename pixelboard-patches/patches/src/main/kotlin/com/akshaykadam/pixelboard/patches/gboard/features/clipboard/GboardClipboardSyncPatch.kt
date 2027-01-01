@@ -4,6 +4,7 @@ import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.BytecodePatchContext
 import com.akshaykadam.pixelboard.patches.shared.ExternalLabel
@@ -96,7 +97,8 @@ internal val gboardClipboardSyncPatch = bytecodePatch(
 
         val observerStart = if (
             packageMetadata.versionName == GBOARD_1883_RELEASE ||
-            packageMetadata.versionName == GBOARD_1884_RELEASE
+            packageMetadata.versionName == GBOARD_1884_RELEASE ||
+            packageMetadata.versionName == GBOARD_1884_ARMV7_RELEASE
         ) "v" else "q"
         val afterEditorSetup = when (method.definingClass) {
             "Lfsr;" -> "Lfsn;->l:Lfrm;"
@@ -134,12 +136,14 @@ private data class ScreenshotObserverTargets(
 private fun BytecodePatchContext.installScreenshotClipboardObserver() {
     val version = packageMetadata.versionName
     val (handler, importerOwner, startName, stopName) = when (version) {
-        GBOARD_1884_RELEASE -> ScreenshotObserverTargets("Lfsn;", "Lffi;", "v", "s")
+        GBOARD_1884_RELEASE, GBOARD_1884_ARMV7_RELEASE -> ScreenshotObserverTargets("Lfsn;", "Lffi;", "v", "s")
         GBOARD_1883_RELEASE -> ScreenshotObserverTargets("Lfsl;", "Lffi;", "v", "s")
         GBOARD_18610_RELEASE, GBOARD_18610_ARMV7_RELEASE -> ScreenshotObserverTargets("Ljbn;", "Lipj;", "q", "n")
         else -> ScreenshotObserverTargets("Lfok;", "Lfch;", "q", "n")
     }
-    val is1883 = version == GBOARD_1883_RELEASE || version == GBOARD_1884_RELEASE
+    val is1883 = version == GBOARD_1883_RELEASE ||
+        version == GBOARD_1884_RELEASE ||
+        version == GBOARD_1884_ARMV7_RELEASE
     val stopReceiver = if (is1883 || version == GBOARD_18610_RELEASE || version == GBOARD_18610_ARMV7_RELEASE) 5 else 4
     val importScratch = if (is1883) "v4" else if (stopReceiver == 5) "v2" else "v1"
     val observerField = "$handler->p:Landroid/database/ContentObserver;"

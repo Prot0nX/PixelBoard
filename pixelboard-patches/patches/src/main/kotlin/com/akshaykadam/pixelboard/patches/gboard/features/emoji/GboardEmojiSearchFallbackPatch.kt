@@ -12,6 +12,7 @@ import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.ExternalLabel
 import com.akshaykadam.pixelboard.patches.shared.addInstruction
@@ -49,7 +50,7 @@ internal val gboardEmojiSearchFallbackPatch = bytecodePatch(
 
     execute {
         val (dataTarget, readyTarget, logger) = when (packageMetadata.versionName) {
-            GBOARD_1884_RELEASE -> Triple(
+            GBOARD_1884_RELEASE, GBOARD_1884_ARMV7_RELEASE -> Triple(
                 GboardMethodTarget("Lgmw;", "d", listOf("Z", "Ljava/util/Locale;", "Lgmx;"), "Ljava/io/File;"),
                 GboardMethodTarget("Ljfm;", "f", emptyList(), "Z"),
                 "Lgmw;->l:Loce;",

@@ -3,6 +3,7 @@ package com.akshaykadam.pixelboard.patches.gboard.features.clipboard
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
 
 // Google's pin tip says unpinned clips are deleted after 1 hour, which is only true at that
@@ -130,7 +131,7 @@ internal val PIN_TIP_DURATIONS: Map<String, PinTipDurations> = mapOf(
 internal fun addPinTips(xml: String, folder: String, version: String? = null): String {
     if (xml.contains("name=\"$PIN_TIP_SHORT\"")) return xml
     val pattern = when (version) {
-        GBOARD_1883_RELEASE, GBOARD_1884_RELEASE -> PIN_TIP_1883_REGEX
+        GBOARD_1883_RELEASE, GBOARD_1884_RELEASE, GBOARD_1884_ARMV7_RELEASE -> PIN_TIP_1883_REGEX
         GBOARD_18610_RELEASE, GBOARD_18610_ARMV7_RELEASE -> PIN_TIP_18610_REGEX
         else -> PIN_TIP_REGEX
     }

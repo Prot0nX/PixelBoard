@@ -10,6 +10,7 @@ import com.akshaykadam.pixelboard.patches.gboard.shared.runtimeabi.RuntimeCallId
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_PATCHED_PACKAGE_NAME
 import com.akshaykadam.pixelboard.patches.shared.ExternalLabel
@@ -28,6 +29,7 @@ private val signingChecks = mapOf(
     GBOARD_18610_ARMV7_RELEASE to SigningCheck("Lme;", "Lvmo;"),
     GBOARD_1883_RELEASE to SigningCheck("Lmi;", "Lslk;"),
     GBOARD_1884_RELEASE to SigningCheck("Lmi;", "Lslm;"),
+    GBOARD_1884_ARMV7_RELEASE to SigningCheck("Lmi;", "Lslm;"),
 )
 
 internal fun isValidSigningCertificateSha256(value: String?): Boolean =

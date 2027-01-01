@@ -9,6 +9,7 @@ import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.addInstruction
 import com.akshaykadam.pixelboard.patches.shared.addInstructions
@@ -35,7 +36,7 @@ internal val gboardClipboardTextLimitPatch = bytecodePatch(
 
     execute {
         val (builder, binder) = when (packageMetadata.versionName) {
-            GBOARD_1884_RELEASE -> GboardMethodTarget("Lfsn;", "b", clipboardItemBuilderParameters, "Lfrb;") to
+            GBOARD_1884_RELEASE, GBOARD_1884_ARMV7_RELEASE -> GboardMethodTarget("Lfsn;", "b", clipboardItemBuilderParameters, "Lfrb;") to
                 GboardMethodTarget("Lfse;", "p", listOf("Lku;", "I"), "V")
             GBOARD_1883_RELEASE -> GboardMethodTarget("Lfsl;", "b", clipboardItemBuilderParameters, "Lfqz;") to
                 GboardMethodTarget("Lfsc;", "p", listOf("Lku;", "I"), "V")

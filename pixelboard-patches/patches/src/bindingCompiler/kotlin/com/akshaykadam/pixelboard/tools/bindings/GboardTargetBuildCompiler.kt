@@ -441,6 +441,7 @@ object GboardTargetBuildCompiler {
             "18.6.10.1002251336-release-armeabi-v7a",
             "18.8.3.1022711984-release-arm64-v8a",
             "18.8.4.1022711984-release-arm64-v8a",
+            "18.8.4.1022711984-release-armeabi-v7a",
         ),
     )
 }

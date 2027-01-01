@@ -109,6 +109,84 @@ public final class TinyAsrUnitTest {
 
         Assert.assertTrue(session.undoLastDictation(hostileIc));
         Assert.assertEquals("", editText.getText().toString());
+        Assert.assertFalse(session.isLivePartialFallbackOnly());
+    }
+
+    @Test
+    public void voiceOverlayPlacementStaysFlushInsideHeaderAndFormatsCompactLanguages() {
+        // Normal 144px header -> exact flush overlay (top == anchor.top, never above keyboard).
+        TinyAsrVoiceOverlay.Placement normal =
+                TinyAsrVoiceOverlay.computePlacement(1080, 144, 132, 192, 144);
+        Assert.assertEquals(1080, normal.width);
+        Assert.assertEquals(144, normal.height);
+        Assert.assertEquals(-144, normal.yOffset);
+
+        // Short header -> height clamped to minHeight, but yOffset stays -headerHeight so extra px go DOWN.
+        TinyAsrVoiceOverlay.Placement shortHeader =
+                TinyAsrVoiceOverlay.computePlacement(1080, 110, 132, 192, 144);
+        Assert.assertEquals(132, shortHeader.height);
+        Assert.assertEquals(-110, shortHeader.yOffset);
+
+        // Tall fallback anchor (e.g. full keyboard view) -> stays pinned to top edge at compact header height.
+        TinyAsrVoiceOverlay.Placement tallAnchor =
+                TinyAsrVoiceOverlay.computePlacement(1080, 760, 132, 192, 144);
+        Assert.assertEquals(144, tallAnchor.height);
+        Assert.assertEquals(-760, tallAnchor.yOffset);
+
+        // Compact language labels in Persian & non-Persian UI.
+        Assert.assertEquals("فا", TinyAsrVoiceOverlay.formatCompactLanguageCode("fa", true));
+        Assert.assertEquals("خودکار", TinyAsrVoiceOverlay.formatCompactLanguageCode("Auto", true));
+        Assert.assertEquals("ع", TinyAsrVoiceOverlay.formatCompactLanguageCode("ar-EG", true));
+        Assert.assertEquals("EN", TinyAsrVoiceOverlay.formatCompactLanguageCode("en-US", true));
+        Assert.assertEquals("FA", TinyAsrVoiceOverlay.formatCompactLanguageCode("fa-IR", false));
+        Assert.assertEquals("Auto", TinyAsrVoiceOverlay.formatCompactLanguageCode("Auto", false));
+        Assert.assertEquals("ZH", TinyAsrVoiceOverlay.formatCompactLanguageCode("zh-Hans", false));
+    }
+
+    @Test
+    public void voiceOverlayShowsInHeaderAndTogglesInPlaceSecondaryModeCleanly() {
+        GboardPatchesSettingsActivity activity = Robolectric.buildActivity(
+                GboardPatchesSettingsActivity.class).setup().get();
+        android.widget.FrameLayout header = new android.widget.FrameLayout(activity);
+        header.setLayoutParams(new android.view.ViewGroup.LayoutParams(1080, 144));
+        activity.setContentView(header);
+        header.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(144, android.view.View.MeasureSpec.EXACTLY));
+        header.layout(0, 0, 1080, 144);
+
+        TinyAsrVoiceOverlay overlay = new TinyAsrVoiceOverlay(activity, new TinyAsrVoiceOverlay.Callbacks() {
+            @Override public void onStopRequested() { }
+            @Override public void onCancelRequested() { }
+            @Override public void onSwitchLanguageRequested() { }
+            @Override public void onSwitchToGboardRequested() { }
+            @Override public void onUndoRequested() { }
+            @Override public void onOpenSettingsRequested() { }
+        });
+
+        Assert.assertTrue("Overlay must show when anchored to attached header view",
+                overlay.show(header, "fa", false));
+        Assert.assertTrue(overlay.isShowing());
+        Assert.assertFalse(overlay.isSecondaryModeActive());
+        Assert.assertFalse(overlay.isFallbackPreviewActive());
+
+        overlay.setSecondaryMode(true);
+        Assert.assertTrue(overlay.isSecondaryModeActive());
+
+        overlay.setBusyState(true);
+        Assert.assertFalse("Busy state must return overlay to primary row", overlay.isSecondaryModeActive());
+
+        overlay.updateFallbackPreview("سلام تست");
+        Assert.assertTrue(overlay.isFallbackPreviewActive());
+        overlay.updateStatus("گوش دادن…");
+        Assert.assertFalse(overlay.isFallbackPreviewActive());
+
+        overlay.updateLanguage("en");
+        overlay.updateUndoVisible(true);
+        overlay.updateAudioLevel(0.75f);
+
+        overlay.dismiss();
+        Assert.assertFalse(overlay.isShowing());
     }
 
     @Test
