@@ -694,7 +694,7 @@ public final class TinyAsrSettingsFeature implements GboardPatchesSettingsContra
             return;
         }
 
-        GboardPatchesSettingsContract.showManagedDialog(onDismiss -> {
+        GboardPatchesSettingsContract.showManagedDialog(host, onDismiss -> {
             boolean isDark = (context.getResources().getConfiguration().uiMode
                     & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
             int dialogTheme = isDark
