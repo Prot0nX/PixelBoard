@@ -1,5 +1,6 @@
 package com.akshaykadam.pixelboard.patches.gboard.features.clipboard
 
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
@@ -130,7 +131,7 @@ internal fun addPinTips(xml: String, folder: String, version: String? = null): S
     if (xml.contains("name=\"$PIN_TIP_SHORT\"")) return xml
     val pattern = when (version) {
         GBOARD_1883_RELEASE, GBOARD_1884_RELEASE -> PIN_TIP_1883_REGEX
-        GBOARD_18610_RELEASE -> PIN_TIP_18610_REGEX
+        GBOARD_18610_RELEASE, GBOARD_18610_ARMV7_RELEASE -> PIN_TIP_18610_REGEX
         else -> PIN_TIP_REGEX
     }
     val tip = pattern.find(xml)?.groupValues?.get(1)?.let(::decodeUnicodeEscapes) ?: return xml

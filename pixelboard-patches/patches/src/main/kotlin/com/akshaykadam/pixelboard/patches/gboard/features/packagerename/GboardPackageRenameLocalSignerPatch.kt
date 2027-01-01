@@ -7,6 +7,7 @@ import com.akshaykadam.pixelboard.patches.gboard.shared.isInvoke
 import com.akshaykadam.pixelboard.patches.gboard.shared.isRegisterOperation
 import com.akshaykadam.pixelboard.patches.gboard.shared.runtimeabi.RuntimeCallEmitter
 import com.akshaykadam.pixelboard.patches.gboard.shared.runtimeabi.RuntimeCallId
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
@@ -24,6 +25,7 @@ private data class SigningCheck(val owner: String, val verifier: String)
 
 private val signingChecks = mapOf(
     GBOARD_18610_RELEASE to SigningCheck("Lme;", "Lvmo;"),
+    GBOARD_18610_ARMV7_RELEASE to SigningCheck("Lme;", "Lvmo;"),
     GBOARD_1883_RELEASE to SigningCheck("Lmi;", "Lslk;"),
     GBOARD_1884_RELEASE to SigningCheck("Lmi;", "Lslm;"),
 )

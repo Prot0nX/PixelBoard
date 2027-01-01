@@ -5,6 +5,7 @@ import com.akshaykadam.pixelboard.patches.gboard.shared.findMutableMethodOrThrow
 import com.akshaykadam.pixelboard.patches.gboard.shared.isFieldReference
 import com.akshaykadam.pixelboard.patches.gboard.shared.isInvoke
 import com.akshaykadam.pixelboard.patches.gboard.shared.isRegisterOperation
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
@@ -55,7 +56,9 @@ internal val gboardRamblerEditsPromptPatch = bytecodePatch(
             limit.allowPromptImpressions(limitResult)
             return@execute
         }
-        if (packageMetadata.versionName != GBOARD_18610_RELEASE) return@execute
+        if (packageMetadata.versionName != GBOARD_18610_RELEASE &&
+            packageMetadata.versionName != GBOARD_18610_ARMV7_RELEASE
+        ) return@execute
 
         val prompt = findMutableMethodOrThrow(editsPrompt)
         val limit = findMutableMethodOrThrow(editsPromptLimit)

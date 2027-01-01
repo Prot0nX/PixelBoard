@@ -6,6 +6,7 @@ import com.akshaykadam.pixelboard.patches.gboard.shared.isInvoke
 import com.akshaykadam.pixelboard.patches.gboard.shared.isRegisterOperation
 import com.akshaykadam.pixelboard.patches.shared.BytecodePatchContext
 import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
@@ -38,7 +39,7 @@ internal val gboardClipboardTextLimitPatch = bytecodePatch(
                 GboardMethodTarget("Lfse;", "p", listOf("Lku;", "I"), "V")
             GBOARD_1883_RELEASE -> GboardMethodTarget("Lfsl;", "b", clipboardItemBuilderParameters, "Lfqz;") to
                 GboardMethodTarget("Lfsc;", "p", listOf("Lku;", "I"), "V")
-            GBOARD_18610_RELEASE -> clipboardItemBuilder18610 to clipboardCardBinder18610
+            GBOARD_18610_RELEASE, GBOARD_18610_ARMV7_RELEASE -> clipboardItemBuilder18610 to clipboardCardBinder18610
             else -> clipboardItemBuilder to clipboardCardBinder
         }
         val method = findMutableMethodOrNull(builder) ?: return@execute

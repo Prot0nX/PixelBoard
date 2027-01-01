@@ -11,6 +11,7 @@ import com.akshaykadam.pixelboard.patches.gboard.shared.runtimeabi.RuntimeCallEm
 import com.akshaykadam.pixelboard.patches.gboard.shared.runtimeabi.RuntimeCallId
 import com.akshaykadam.pixelboard.patches.shared.BytecodePatchContext
 import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
@@ -193,7 +194,7 @@ internal val gboardKeyboardPopupGuardPatch = bytecodePatch(
         val (preference, store, storeBase) = when (version) {
             GBOARD_1884_RELEASE -> Triple(GboardMethodTarget("Lqmg;", "r", emptyList(), "Z"), "Lqzo;", "Lcgm;")
             GBOARD_1883_RELEASE -> Triple(GboardMethodTarget("Lqmd;", "r", emptyList(), "Z"), "Lqzm;", "Lcgm;")
-            GBOARD_18610_RELEASE -> Triple(popupEnabledTarget18610, "Lucq;", "Lceh;")
+            GBOARD_18610_RELEASE, GBOARD_18610_ARMV7_RELEASE -> Triple(popupEnabledTarget18610, "Lucq;", "Lceh;")
             else -> Triple(popupEnabledTarget, "Lqpn;", "Lcei;")
         }
         val preferenceId = if (version == GBOARD_1883_RELEASE || version == GBOARD_1884_RELEASE) "0x7f140960" else "0x7f140948"
@@ -201,7 +202,7 @@ internal val gboardKeyboardPopupGuardPatch = bytecodePatch(
         val target = when (version) {
             GBOARD_1884_RELEASE -> POPUP_GUARD_TARGETS[3]
             GBOARD_1883_RELEASE -> POPUP_GUARD_TARGETS[2]
-            GBOARD_18610_RELEASE -> POPUP_GUARD_TARGETS[1]
+            GBOARD_18610_RELEASE, GBOARD_18610_ARMV7_RELEASE -> POPUP_GUARD_TARGETS[1]
             else -> POPUP_GUARD_TARGETS[0]
         }
         findMutableMethodOrNull(target.handleActionMethod)?.guardHandleActionPopup(target)

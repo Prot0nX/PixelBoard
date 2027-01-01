@@ -1,6 +1,7 @@
 package com.akshaykadam.pixelboard.patches.gboard.features.clipboard
 
 import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
@@ -135,11 +136,11 @@ private fun BytecodePatchContext.installScreenshotClipboardObserver() {
     val (handler, importerOwner, startName, stopName) = when (version) {
         GBOARD_1884_RELEASE -> ScreenshotObserverTargets("Lfsn;", "Lffi;", "v", "s")
         GBOARD_1883_RELEASE -> ScreenshotObserverTargets("Lfsl;", "Lffi;", "v", "s")
-        GBOARD_18610_RELEASE -> ScreenshotObserverTargets("Ljbn;", "Lipj;", "q", "n")
+        GBOARD_18610_RELEASE, GBOARD_18610_ARMV7_RELEASE -> ScreenshotObserverTargets("Ljbn;", "Lipj;", "q", "n")
         else -> ScreenshotObserverTargets("Lfok;", "Lfch;", "q", "n")
     }
     val is1883 = version == GBOARD_1883_RELEASE || version == GBOARD_1884_RELEASE
-    val stopReceiver = if (is1883 || version == GBOARD_18610_RELEASE) 5 else 4
+    val stopReceiver = if (is1883 || version == GBOARD_18610_RELEASE || version == GBOARD_18610_ARMV7_RELEASE) 5 else 4
     val importScratch = if (is1883) "v4" else if (stopReceiver == 5) "v2" else "v1"
     val observerField = "$handler->p:Landroid/database/ContentObserver;"
     val contextField = "$handler->${if (is1883) "b" else "c"}:Landroid/content/Context;"

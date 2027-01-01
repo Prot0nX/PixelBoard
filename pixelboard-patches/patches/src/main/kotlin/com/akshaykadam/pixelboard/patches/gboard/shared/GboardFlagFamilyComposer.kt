@@ -18,6 +18,7 @@ import com.akshaykadam.pixelboard.patches.gboard.shared.runtimeabi.RuntimeAbiCat
 import com.akshaykadam.pixelboard.patches.gboard.shared.runtimeabi.RuntimeCallEmitter
 import com.akshaykadam.pixelboard.patches.gboard.shared.runtimeabi.RuntimeCallId
 import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
@@ -184,7 +185,8 @@ private val gboardFlagFamilyComposerPatch = bytecodePatch(
                 GboardMethodTarget("Lomn;", "g", emptyList(), "Ljava/lang/Object;") to
                     GboardFieldTarget("Lomn;", "a", "Ljava/lang/String;")
             }
-            packageMetadata.versionName == GBOARD_18610_RELEASE -> {
+            packageMetadata.versionName == GBOARD_18610_RELEASE ||
+                packageMetadata.versionName == GBOARD_18610_ARMV7_RELEASE -> {
                 targetMethod18610Release to targetField18610Release
             }
             findMutableMethodOrNull(targetMethod1863Release) != null && mutableFieldOrNull(targetField1863Release) != null -> {
@@ -219,7 +221,7 @@ private val gboardFlagFamilyComposerPatch = bytecodePatch(
             classType = when (packageMetadata.versionName) {
                 GBOARD_1884_RELEASE -> "Lomg;"
                 GBOARD_1883_RELEASE -> "Lome;"
-                GBOARD_18610_RELEASE -> "Lrqd;"
+                GBOARD_18610_RELEASE, GBOARD_18610_ARMV7_RELEASE -> "Lrqd;"
                 else -> "Lodf;"
             },
             name = "g",

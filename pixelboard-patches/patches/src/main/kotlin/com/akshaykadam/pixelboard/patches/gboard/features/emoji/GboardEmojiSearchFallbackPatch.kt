@@ -9,6 +9,7 @@ import com.akshaykadam.pixelboard.patches.gboard.shared.runtimeabi.RuntimeAbiCat
 import com.akshaykadam.pixelboard.patches.gboard.shared.runtimeabi.RuntimeCallEmitter
 import com.akshaykadam.pixelboard.patches.gboard.shared.runtimeabi.RuntimeCallId
 import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
@@ -58,7 +59,7 @@ internal val gboardEmojiSearchFallbackPatch = bytecodePatch(
                 GboardMethodTarget("Ljfk;", "f", emptyList(), "Z"),
                 "Lgmu;->l:Locc;",
             )
-            GBOARD_18610_RELEASE -> Triple(emojiDataFileTarget18610, emojiSearchReadyTarget18610, "Ljvg;->l:Lrgg;")
+            GBOARD_18610_RELEASE, GBOARD_18610_ARMV7_RELEASE -> Triple(emojiDataFileTarget18610, emojiSearchReadyTarget18610, "Ljvg;->l:Lrgg;")
             else -> Triple(emojiDataFileTarget, emojiSearchReadyTarget, "Lghz;->l:Lnti;")
         }
         val dataMethod = findMutableMethodOrNull(dataTarget) ?: return@execute
