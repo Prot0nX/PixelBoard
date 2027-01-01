@@ -55,7 +55,8 @@ public final class TinyAsrEngine {
     private static final int DEFAULT_CHUNK_MS = 160;
     private static final int AUDIO_QUEUE_CAPACITY = 160;
     private static final int BUFFER_POOL_CAPACITY = 24;
-    private static final long MODEL_IDLE_RELEASE_MS = 180_000L; // 3 minutes adaptive cache
+    private static final long MODEL_IDLE_RELEASE_MS_64BIT = 180_000L; // 3 minutes on arm64-v8a
+    private static final long MODEL_IDLE_RELEASE_MS_32BIT = 90_000L;  // 90 seconds on armeabi-v7a
     private static final int LID_MIN_SPEECH_SAMPLES = SAMPLE_RATE_HZ * 16 / 10; // 1.6s speech
     private static final int LID_MAX_TOTAL_SAMPLES = SAMPLE_RATE_HZ * 4;        // 4.0s cap
     private static final float LID_MIN_CONFIDENCE = 0.15f;
@@ -853,12 +854,19 @@ public final class TinyAsrEngine {
 
         File para = TinyAsrModelStorage.paraFile(appContext);
         String paraPath = (paraEnabled && para.isFile()) ? para.getAbsolutePath() : null;
-        long handle = TinyAsrNative.bridge().loadModel(
-                path,
-                vad.getAbsolutePath(),
-                paraPath,
-                0, // auto big/performance-core thread count
-                errOut);
+        long handle = 0L;
+        try {
+            handle = TinyAsrNative.bridge().loadModel(
+                    path,
+                    vad.getAbsolutePath(),
+                    paraPath,
+                    0, // auto core-pinned thread count (<=4 on arm64, <=2 on armv7)
+                    errOut);
+        } catch (OutOfMemoryError oom) {
+            releaseAllCachedNativeInternal();
+            errOut[0] = "Out of memory loading TinyASR model";
+            return 0L;
+        }
         if (handle != 0L) {
             cachedModelHandle = handle;
             cachedModelPath = path;
@@ -892,7 +900,21 @@ public final class TinyAsrEngine {
 
     private void scheduleIdleModelRelease() {
         mainHandler.removeCallbacks(idleReleaseTask);
-        mainHandler.postDelayed(idleReleaseTask, MODEL_IDLE_RELEASE_MS);
+        mainHandler.postDelayed(idleReleaseTask, resolveIdleReleaseMs());
+    }
+
+    static long resolveIdleReleaseMs() {
+        return is64BitProcess() ? MODEL_IDLE_RELEASE_MS_64BIT : MODEL_IDLE_RELEASE_MS_32BIT;
+    }
+
+    private static boolean is64BitProcess() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                return Process.is64Bit();
+            } catch (Throwable ignored) {
+            }
+        }
+        return true;
     }
 
     // ===== BUFFER POOL =====

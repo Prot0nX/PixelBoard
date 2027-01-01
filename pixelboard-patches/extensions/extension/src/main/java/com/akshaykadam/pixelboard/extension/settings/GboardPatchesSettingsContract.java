@@ -86,6 +86,12 @@ public final class GboardPatchesSettingsContract {
                 String currentValue, String customValue, Runnable customAction,
                 StringValueConsumer valueConsumer);
 
+        default void showSearchableChoiceDialog(String title, String searchHint,
+                String[] labels, String[] values, String[] searchKeys,
+                String currentValue, StringValueConsumer valueConsumer) {
+            showChoiceDialog(title, labels, values, currentValue, null, null, valueConsumer);
+        }
+
         default void showMultiChoiceDialog(String title, String[] labels, String[] values,
                 boolean[] initiallySelected,
                 String positiveLabel, StringListConsumer valueConsumer) {
@@ -181,6 +187,13 @@ public final class GboardPatchesSettingsContract {
             StringValueConsumer valueConsumer) {
         submit(host, adapter -> adapter.showChoiceDialog(title, labels, values, currentValue,
                 customValue, customAction, valueConsumer));
+    }
+
+    public static void showSearchableChoiceDialog(FeatureHost host, String title,
+            String searchHint, String[] labels, String[] values, String[] searchKeys,
+            String currentValue, StringValueConsumer valueConsumer) {
+        submit(host, adapter -> adapter.showSearchableChoiceDialog(title, searchHint, labels,
+                values, searchKeys, currentValue, valueConsumer));
     }
 
     public static void showMultiChoiceDialog(FeatureHost host, String title,

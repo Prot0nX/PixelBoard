@@ -29,7 +29,12 @@
 #include "tinylid.h"
 
 #define TINYASR_ERR_BUF_SIZE 512
+#if defined(__arm__)
+/* 32-bit ARMv7 devices typically have tighter thermal & RAM budgets; cap auto threads at 2. */
+#define TINYASR_MAX_AUTO_THREADS 2
+#else
 #define TINYASR_MAX_AUTO_THREADS 4
+#endif
 #define TINYASR_MAX_THREADS 8
 #define TINYLID_MAX_MODEL_BYTES (32u * 1024u * 1024u)
 #define TINYASR_MAX_VAD_BYTES (16u * 1024u * 1024u)

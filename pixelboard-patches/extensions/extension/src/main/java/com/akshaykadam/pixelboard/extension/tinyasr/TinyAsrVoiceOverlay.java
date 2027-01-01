@@ -38,6 +38,7 @@ final class TinyAsrVoiceOverlay {
         void onSwitchLanguageRequested();
         void onSwitchToGboardRequested();
         void onUndoRequested();
+        void onOpenSettingsRequested();
     }
 
     private final Context context;
@@ -157,6 +158,15 @@ final class TinyAsrVoiceOverlay {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         gbLp.setMarginStart(dp(6));
         actionsRow.addView(gboardChip, gbLp);
+
+        TextView settingsChip = createPillButton("⚙", palette.chipBg, palette.onChip, false);
+        settingsChip.setContentDescription(
+                GboardSettingsText.get(context, R.string.gboard_patches_tinyasr_title));
+        settingsChip.setOnClickListener(v -> callbacks.onOpenSettingsRequested());
+        LinearLayout.LayoutParams setLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        setLp.setMarginStart(dp(6));
+        actionsRow.addView(settingsChip, setLp);
 
         View spacer = new View(context);
         actionsRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));

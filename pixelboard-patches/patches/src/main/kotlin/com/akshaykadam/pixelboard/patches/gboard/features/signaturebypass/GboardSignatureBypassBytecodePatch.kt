@@ -27,6 +27,7 @@ import com.akshaykadam.pixelboard.patches.gboard.shared.isLiteralWrite
 import com.akshaykadam.pixelboard.patches.gboard.shared.isMethodReference
 import com.akshaykadam.pixelboard.patches.gboard.shared.isOpcode
 import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD_SIGNATURE_BYPASS
+import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_ARMV7_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_18610_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1883_RELEASE
 import com.akshaykadam.pixelboard.patches.shared.Constants.GBOARD_1884_RELEASE
@@ -45,6 +46,7 @@ internal val gboardSignatureBypassBytecodePatch = bytecodePatch(
 
     execute {
         if (packageMetadata.versionName == GBOARD_18610_RELEASE ||
+            packageMetadata.versionName == GBOARD_18610_ARMV7_RELEASE ||
             packageMetadata.versionName == GBOARD_1883_RELEASE ||
             packageMetadata.versionName == GBOARD_1884_RELEASE
         ) {

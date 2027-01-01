@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds libtinyasr_jni.so for Android arm64-v8a from vendored tinyasr + tinyasr_jni.c
-# with 16KB ELF page alignment for Android 15+ compatibility.
+# Builds libtinyasr_jni.so for Android arm64-v8a (16KB ELF page aligned) and
+# armeabi-v7a (ARMv7 NEON) from vendored tinyasr + tinyasr_jni.c.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,7 +8,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 VENDOR_DIR="$SCRIPT_DIR/vendor/tinyasr"
 JNI_SRC="$SCRIPT_DIR/jni/tinyasr_jni.c"
 API_LEVEL="${TINYASR_ANDROID_API:-29}"
-OUTPUT_DIR="${1:-$REPO_ROOT/pixelboard-patches/patches/src/main/resources/tinyasr/lib/arm64-v8a}"
+OUTPUT_BASE_DIR="${1:-$REPO_ROOT/pixelboard-patches/patches/src/main/resources/tinyasr/lib}"
+ABIS="${TINYASR_ABIS:-arm64-v8a armeabi-v7a}"
 
 resolve_ndk() {
     if [[ -n "${ANDROID_NDK_HOME:-}" && -d "$ANDROID_NDK_HOME" ]]; then
@@ -33,7 +34,7 @@ resolve_ndk() {
 }
 
 NDK_HOME="$(resolve_ndk)" || {
-    echo "Error: Android NDK with aarch64-linux-android${API_LEVEL}-clang not found. Set ANDROID_NDK_HOME." >&2
+    echo "Error: Android NDK with API ${API_LEVEL} clang not found. Set ANDROID_NDK_HOME." >&2
     exit 1
 }
 
@@ -50,46 +51,80 @@ if [[ -z "$HOST_TAG" ]]; then
 fi
 
 TOOLCHAIN_BIN="$NDK_HOME/toolchains/llvm/prebuilt/$HOST_TAG/bin"
-CLANG="$TOOLCHAIN_BIN/aarch64-linux-android${API_LEVEL}-clang"
 AR="$TOOLCHAIN_BIN/llvm-ar"
 STRIP="$TOOLCHAIN_BIN/llvm-strip"
 READELF="$TOOLCHAIN_BIN/llvm-readelf"
 
 echo "Using NDK: $NDK_HOME ($HOST_TAG)"
-rustup target add aarch64-linux-android >/dev/null 2>&1 || true
 
-export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CLANG"
-export CARGO_TARGET_AARCH64_LINUX_ANDROID_AR="$AR"
-export CC_aarch64_linux_android="$CLANG"
-export AR_aarch64_linux_android="$AR"
+for ABI in $ABIS; do
+    if [[ "$ABI" == "arm64-v8a" ]]; then
+        RUST_TARGET="aarch64-linux-android"
+        CLANG="$TOOLCHAIN_BIN/aarch64-linux-android${API_LEVEL}-clang"
+        EXTRA_CFLAGS=()
+        EXTRA_LDFLAGS=("-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
+        RUST_TARGET_FLAGS=""
+        export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CLANG"
+        export CARGO_TARGET_AARCH64_LINUX_ANDROID_AR="$AR"
+        export CC_aarch64_linux_android="$CLANG"
+        export AR_aarch64_linux_android="$AR"
+    elif [[ "$ABI" == "armeabi-v7a" ]]; then
+        RUST_TARGET="armv7-linux-androideabi"
+        CLANG="$TOOLCHAIN_BIN/armv7a-linux-androideabi${API_LEVEL}-clang"
+        EXTRA_CFLAGS=("-march=armv7-a" "-mfpu=neon" "-mfloat-abi=softfp")
+        EXTRA_LDFLAGS=("-Wl,-z,max-page-size=4096")
+        RUST_TARGET_FLAGS="-C target-feature=+neon"
+        export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$CLANG"
+        export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_AR="$AR"
+        export CC_armv7_linux_androideabi="$CLANG"
+        export AR_armv7_linux_androideabi="$AR"
+    else
+        echo "Unsupported ABI: $ABI" >&2
+        exit 1
+    fi
 
-(
-    cd "$VENDOR_DIR"
-    cargo build --release --target aarch64-linux-android --features c-api
-)
+    echo "=== Building tinyasr for $ABI ($RUST_TARGET) ==="
+    rustup target add "$RUST_TARGET" >/dev/null 2>&1 || true
 
-STATIC_LIB="$VENDOR_DIR/target/aarch64-linux-android/release/libtinyasr.a"
-BUILD_OUT="$SCRIPT_DIR/build/arm64-v8a"
-mkdir -p "$BUILD_OUT" "$OUTPUT_DIR"
+    (
+        cd "$VENDOR_DIR"
+        if [[ -n "$RUST_TARGET_FLAGS" ]]; then
+            RUSTFLAGS="$RUST_TARGET_FLAGS" cargo build --release --target "$RUST_TARGET" --features c-api
+        else
+            cargo build --release --target "$RUST_TARGET" --features c-api
+        fi
+    )
 
-SHARED_LIB="$BUILD_OUT/libtinyasr_jni.so"
-"$CLANG" \
-    -shared -O3 -fPIC -fvisibility=hidden \
-    -I"$VENDOR_DIR/include" \
-    "$JNI_SRC" \
-    "$STATIC_LIB" \
-    -Wl,-z,max-page-size=16384 \
-    -Wl,-z,common-page-size=16384 \
-    -Wl,--gc-sections \
-    -Wl,--exclude-libs,ALL \
-    -llog -lm \
-    -o "$SHARED_LIB"
+    STATIC_LIB="$VENDOR_DIR/target/$RUST_TARGET/release/libtinyasr.a"
+    BUILD_OUT="$SCRIPT_DIR/build/$ABI"
+    OUTPUT_DIR="$OUTPUT_BASE_DIR/$ABI"
+    mkdir -p "$BUILD_OUT" "$OUTPUT_DIR"
 
-"$STRIP" --strip-unneeded "$SHARED_LIB"
-cp "$SHARED_LIB" "$OUTPUT_DIR/libtinyasr_jni.so"
-echo "Built $OUTPUT_DIR/libtinyasr_jni.so ($(du -h "$OUTPUT_DIR/libtinyasr_jni.so" | cut -f1))"
+    SHARED_LIB="$BUILD_OUT/libtinyasr_jni.so"
+    "$CLANG" \
+        -shared -O3 -fPIC -fvisibility=hidden \
+        "${EXTRA_CFLAGS[@]}" \
+        -I"$VENDOR_DIR/include" \
+        "$JNI_SRC" \
+        "$STATIC_LIB" \
+        "${EXTRA_LDFLAGS[@]}" \
+        -Wl,--gc-sections \
+        -Wl,--exclude-libs,ALL \
+        -llog -lm \
+        -o "$SHARED_LIB"
 
-if [[ -x "$READELF" ]]; then
-    "$READELF" -l "$OUTPUT_DIR/libtinyasr_jni.so" | grep "LOAD" || true
-    "$READELF" --dyn-syms "$OUTPUT_DIR/libtinyasr_jni.so" | grep "Java_com_akshaykadam_pixelboard" || true
-fi
+    "$STRIP" --strip-unneeded "$SHARED_LIB"
+    cp "$SHARED_LIB" "$OUTPUT_DIR/libtinyasr_jni.so"
+    echo "Built $OUTPUT_DIR/libtinyasr_jni.so ($(du -h "$OUTPUT_DIR/libtinyasr_jni.so" | cut -f1))"
+
+    if [[ -x "$READELF" ]]; then
+        "$READELF" -h "$OUTPUT_DIR/libtinyasr_jni.so" | grep "Machine:" || true
+        "$READELF" -l "$OUTPUT_DIR/libtinyasr_jni.so" | grep "LOAD" || true
+        SYM_COUNT=$("$READELF" --dyn-syms "$OUTPUT_DIR/libtinyasr_jni.so" | grep -c "Java_com_akshaykadam_pixelboard" || true)
+        echo "Exported PixelBoard JNI symbols ($ABI): $SYM_COUNT"
+        if [[ "$SYM_COUNT" -lt 14 ]]; then
+            echo "Error: expected at least 14 JNI symbols for $ABI, found $SYM_COUNT" >&2
+            exit 1
+        fi
+    fi
+done

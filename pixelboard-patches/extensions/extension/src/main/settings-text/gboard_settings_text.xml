@@ -3370,4 +3370,36 @@
         <translation locale="en">Temporary files cleaned</translation>
         <translation locale="fa">فایل‌های موقت پاک‌سازی شدند</translation>
     </string>
+    <string name="gboard_patches_tinyasr_live_test_title">
+        <translation locale="en">Live dictation test</translation>
+        <translation locale="fa">تست زنده میکروفون و دیکته آفلاین</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_live_test_summary">
+        <translation locale="en">Speak a test sentence directly here to verify mic level, live preview, and accuracy.</translation>
+        <translation locale="fa">همین‌جا یک جمله صحبت کنید تا سطح صدا، پیش‌نمایش زنده و دقت تبدیل صوت را بررسی کنید.</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_live_test_ready">
+        <translation locale="en">Ready — tap Start and speak</translation>
+        <translation locale="fa">آماده — دکمه شروع را بزنید و صحبت کنید</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_live_test_placeholder">
+        <translation locale="en">Transcribed text will appear here…</translation>
+        <translation locale="fa">متن تبدیل‌شده در این کادر نمایش داده می‌شود…</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_live_test_start">
+        <translation locale="en">Start</translation>
+        <translation locale="fa">شروع</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_live_test_stop">
+        <translation locale="en">Stop</translation>
+        <translation locale="fa">پایان</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_live_test_copy">
+        <translation locale="en">Copy</translation>
+        <translation locale="fa">کپی</translation>
+    </string>
+    <string name="gboard_patches_tinyasr_live_test_copied">
+        <translation locale="en">Transcript copied</translation>
+        <translation locale="fa">متن در کلیپ‌بورد کپی شد</translation>
+    </string>
 </settings-text>

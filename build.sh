@@ -174,8 +174,8 @@ PATCH_VERSION=$(grep -E "^version\s*=" pixelboard-patches/gradle.properties | cu
 MPP_PATH="patches/PixelBoard.mpp"
 
 if [[ "$REBUILD_PATCH" == true ]] || [[ ! -f "$MPP_PATH" ]]; then
-    echo "=== 🎙️ Building TinyASR Native Library & Fetching Default Models ==="
-    if [[ ! -f "pixelboard-patches/patches/src/main/resources/tinyasr/lib/arm64-v8a/libtinyasr_jni.so" ]] || [[ "${TINYASR_REBUILD_NATIVE:-false}" == "true" ]]; then
+    echo "=== 🎙️ Building TinyASR Native Libraries (arm64-v8a + armeabi-v7a) & Fetching Models ==="
+    if [[ ! -f "pixelboard-patches/patches/src/main/resources/tinyasr/lib/arm64-v8a/libtinyasr_jni.so" ]] || [[ ! -f "pixelboard-patches/patches/src/main/resources/tinyasr/lib/armeabi-v7a/libtinyasr_jni.so" ]] || [[ "${TINYASR_REBUILD_NATIVE:-false}" == "true" ]]; then
         bash tinyasr-jni/build-android.sh
     fi
     if [[ "${TINYASR_SKIP_MODELS:-false}" != "true" ]]; then
@@ -327,10 +327,25 @@ if [[ -n "$PIXELBOARD_RELEASE_CERTIFICATE_SHA256" ]] && [[ "$SIGNING_CERTIFICATE
     INCLUDE_UPDATER=true
 fi
 
+DETECTED_ABI=$(python3 - "$INPUT_APK" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as zf:
+    abis = sorted({n.split('/')[1] for n in zf.namelist() if n.startswith('lib/') and n.count('/') >= 2})
+if 'armeabi-v7a' in abis and 'arm64-v8a' not in abis:
+    print('armeabi-v7a')
+elif 'arm64-v8a' in abis:
+    print('arm64-v8a')
+elif abis:
+    print(abis[0])
+else:
+    print('arm64-v8a')
+PY
+)
+
 "$JAVA_BIN" "-Dpixelboard.includeUpdater=$INCLUDE_UPDATER" -jar tools/patcher.jar patch \
     --patches="$MPP_PATH" \
     --options-file="$BUILD_STAGE/options.json" \
-    --striplibs=arm64-v8a \
+    --striplibs="$DETECTED_ABI" \
     --signer="PixelBoard" \
     --keystore="$KEYSTORE_PATH" \
     --keystore-password="$KEYSTORE_PASSWORD" \

@@ -9,6 +9,7 @@ internal object Constants {
     const val GBOARD_PATCH_AUTHOR_URL = "https://github.com/Akshayykadam"
     const val GBOARD_PATCH_REPOSITORY_URL = "https://github.com/Akshayykadam/PixelBoard"
     const val GBOARD_18610_RELEASE = "18.6.10.1002251336-release-arm64-v8a"
+    const val GBOARD_18610_ARMV7_RELEASE = "18.6.10.1002251336-release-armeabi-v7a"
     const val GBOARD_1883_RELEASE = "18.8.3.1022711984-release-arm64-v8a"
     const val GBOARD_1884_RELEASE = "18.8.4.1022711984-release-arm64-v8a"
     val GBOARD_PATCH_VERSION = PatchBuildInfo.VERSION
@@ -16,7 +17,10 @@ internal object Constants {
     val COMPATIBILITY_GBOARD = gboardCompatibility(GboardTargetAdmission.versionNames)
     val COMPATIBILITY_GBOARD_SIGNATURE_BYPASS = gboardCompatibility(
         GboardTargetAdmission.versionNames.filterNot {
-            it == GBOARD_18610_RELEASE || it == GBOARD_1883_RELEASE || it == GBOARD_1884_RELEASE
+            it == GBOARD_18610_RELEASE ||
+                it == GBOARD_18610_ARMV7_RELEASE ||
+                it == GBOARD_1883_RELEASE ||
+                it == GBOARD_1884_RELEASE
         },
     )
 

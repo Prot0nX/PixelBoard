@@ -312,6 +312,12 @@ public final class TinyAsrRuntime {
                 public void onUndoRequested() {
                     undoLastDictation();
                 }
+
+                @Override
+                public void onOpenSettingsRequested() {
+                    cancelActiveDictation();
+                    openTinyAsrSettings(context);
+                }
             });
         }
 

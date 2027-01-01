@@ -52,7 +52,9 @@ import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.provider.Settings;
 import android.provider.OpenableColumns;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -242,8 +244,10 @@ public final class GboardPatchesSettingsActivity extends Activity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         String targetVersion = targetPackageVersionName(getPackageName());
-        boolean useLegacyThemeResources = !"18.8.3.1022711984-release-arm64-v8a".equals(targetVersion)
-                && !"18.8.4.1022711984-release-arm64-v8a".equals(targetVersion);
+        // Legacy obfuscated style_0x7f150336/337/4f7 IDs are only valid on Gboard 18.0.3.
+        // On 18.6.10+, those numeric IDs shifted to non-theme widget styles and break AlertDialog.
+        boolean useLegacyThemeResources =
+                targetVersion != null && targetVersion.startsWith("18.0.3");
         setTheme(resolveActivityTheme(useLegacyThemeResources));
         try {
             int dynamicAttr = getResources().getIdentifier("dynamicColorThemeOverlay", "attr", getPackageName());
@@ -427,7 +431,7 @@ public final class GboardPatchesSettingsActivity extends Activity
     private void showUnsupportedDeveloperOptionsPackageDialog(String packageName,
             int headerKeyResourceId) {
         String safePackageName = packageName == null ? "" : packageName;
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = createAlertDialogBuilder()
                 .setTitle(R.string.gboard_patches_developer_options_package_warning_title)
                 .setMessage(GboardSettingsText.format(
                         this,
@@ -570,7 +574,7 @@ public final class GboardPatchesSettingsActivity extends Activity
                 return row;
             }
         };
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = createAlertDialogBuilder()
                 .setTitle(title)
                 .setSingleChoiceItems(adapter, checkedIndex, (dialogInterface, which) -> {
                     if (which < 0 || which >= values.length) {
@@ -608,6 +612,159 @@ public final class GboardPatchesSettingsActivity extends Activity
             tintDialogButtons(dialog);
         } catch (Throwable throwable) {
             Log.w(TAG, "Failed to show choice dialog", throwable);
+            showMessage("Dialog error: " + throwable.getMessage());
+        }
+    }
+
+    @Override
+    public void showSearchableChoiceDialog(String title, String searchHint,
+            String[] labels, String[] values, String[] searchKeys,
+            String currentValue, GboardPatchesSettingsContract.StringValueConsumer valueConsumer) {
+        if (labels == null || values == null || labels.length == 0
+                || labels.length != values.length || valueConsumer == null) {
+            return;
+        }
+        final Runnable[] pendingSelectionAction = new Runnable[1];
+        final List<Integer> filteredIndices = new ArrayList<Integer>(labels.length);
+        for (int i = 0; i < labels.length; i++) {
+            filteredIndices.add(i);
+        }
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(20), dp(10), dp(20), dp(4));
+
+        EditText searchInput = new EditText(this);
+        searchInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        searchInput.setSingleLine(true);
+        searchInput.setHint(searchHint == null ? "" : searchHint);
+        searchInput.setTextColor(palette.textPrimary);
+        searchInput.setHintTextColor(palette.textSecondary);
+        searchInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        searchInput.setPadding(dp(14), dp(10), dp(14), dp(10));
+        searchInput.setBackground(buildCardDrawable(palette.surface, palette.surfaceStroke, dp(14)));
+        LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        searchLp.bottomMargin = dp(8);
+        container.addView(searchInput, searchLp);
+
+        TextView emptyView = new TextView(this);
+        emptyView.setTextColor(palette.textSecondary);
+        emptyView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        emptyView.setGravity(Gravity.CENTER);
+        emptyView.setPadding(dp(12), dp(20), dp(12), dp(20));
+        emptyView.setText("—");
+        emptyView.setVisibility(View.GONE);
+        container.addView(emptyView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ArrayAdapter<Integer> adapter = new ArrayAdapter<Integer>(this, 0, filteredIndices) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView itemView;
+                if (convertView instanceof TextView) {
+                    itemView = (TextView) convertView;
+                } else {
+                    itemView = new TextView(getContext());
+                    itemView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+                    itemView.setPadding(dp(12), dp(12), dp(12), dp(12));
+                    itemView.setMinimumHeight(dp(48));
+                    itemView.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+                        itemView.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+                    }
+                }
+                int originalIndex = getItem(position);
+                boolean isSelected = currentValue != null && currentValue.equals(values[originalIndex]);
+                itemView.setText(labels[originalIndex]);
+                itemView.setTextColor(isSelected ? palette.accent : palette.textPrimary);
+                itemView.setTypeface(isSelected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                return itemView;
+            }
+        };
+
+        ListView listView = new ListView(this);
+        listView.setAdapter(adapter);
+        listView.setDivider(null);
+        listView.setSelector(buildRippleDrawable(dp(12)));
+        listView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        int maxListHeight = Math.round(getResources().getDisplayMetrics().heightPixels * 0.45f);
+        LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Math.max(dp(220), maxListHeight));
+        container.addView(listView, listLp);
+
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                String query = s == null ? "" : s.toString().trim().toLowerCase(Locale.ROOT);
+                filteredIndices.clear();
+                for (int i = 0; i < labels.length; i++) {
+                    if (query.isEmpty()) {
+                        filteredIndices.add(i);
+                        continue;
+                    }
+                    String lbl = labels[i] != null ? labels[i].toLowerCase(Locale.ROOT) : "";
+                    String val = values[i] != null ? values[i].toLowerCase(Locale.ROOT) : "";
+                    String key = (searchKeys != null && i < searchKeys.length && searchKeys[i] != null)
+                            ? searchKeys[i].toLowerCase(Locale.ROOT) : "";
+                    if (lbl.contains(query) || val.contains(query) || key.contains(query)) {
+                        filteredIndices.add(i);
+                    }
+                }
+                emptyView.setVisibility(filteredIndices.isEmpty() ? View.VISIBLE : View.GONE);
+                listView.setVisibility(filteredIndices.isEmpty() ? View.GONE : View.VISIBLE);
+                adapter.notifyDataSetChanged();
+            }
+        });
+
+        AlertDialog dialog = createAlertDialogBuilder()
+                .setTitle(title)
+                .setView(container)
+                .setNegativeButton(text(R.string.gboard_patches_dialog_cancel), null)
+                .create();
+
+        listView.setOnItemClickListener((parent, view, position, id) -> {
+            if (position < 0 || position >= filteredIndices.size()) {
+                return;
+            }
+            int originalIndex = filteredIndices.get(position);
+            String selectedValue = values[originalIndex];
+            pendingSelectionAction[0] = () -> runSafely(
+                    "handle searchable choice selection",
+                    () -> {
+                        valueConsumer.accept(selectedValue);
+                        renderCurrentScreenSafely();
+                    });
+            dialog.dismiss();
+        });
+
+        dialog.setOnDismissListener(ignored -> {
+            Runnable action = pendingSelectionAction[0];
+            pendingSelectionAction[0] = null;
+            onManagedDialogDismissed();
+            if (action != null) {
+                postToDecorView(action);
+            }
+        });
+        try {
+            dialog.show();
+            onManagedDialogShown();
+            tintDialogButtons(dialog);
+        } catch (Throwable throwable) {
+            Log.w(TAG, "Failed to show searchable choice dialog", throwable);
+            showMessage("Dialog error: " + throwable.getMessage());
         }
     }
 
@@ -624,7 +781,7 @@ public final class GboardPatchesSettingsActivity extends Activity
         }
         boolean[] selected = initiallySelected.clone();
         final Runnable[] pendingAction = new Runnable[1];
-        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+        AlertDialog.Builder builder = createAlertDialogBuilder()
                 .setTitle(title)
                 .setMultiChoiceItems(labels, selected,
                         (ignored, which, checked) -> {
@@ -676,6 +833,8 @@ public final class GboardPatchesSettingsActivity extends Activity
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         input.setHint(hint);
         input.setText(Integer.toString(initialValue));
+        input.setTextColor(palette.textPrimary);
+        input.setHintTextColor(palette.textSecondary);
         input.setSelectAllOnFocus(true);
 
         LinearLayout container = new LinearLayout(this);
@@ -685,7 +844,7 @@ public final class GboardPatchesSettingsActivity extends Activity
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = createAlertDialogBuilder()
                 .setTitle(title)
                 .setView(container)
                 .setPositiveButton(text(R.string.gboard_patches_dialog_save), null)
@@ -732,6 +891,8 @@ public final class GboardPatchesSettingsActivity extends Activity
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setHint(hint);
         input.setText(initialValue == null ? "" : initialValue);
+        input.setTextColor(palette.textPrimary);
+        input.setHintTextColor(palette.textSecondary);
         input.setSelectAllOnFocus(true);
 
         LinearLayout container = new LinearLayout(this);
@@ -741,7 +902,7 @@ public final class GboardPatchesSettingsActivity extends Activity
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = createAlertDialogBuilder()
                 .setTitle(title)
                 .setView(container)
                 .setPositiveButton(text(R.string.gboard_patches_dialog_save), null)
@@ -772,6 +933,7 @@ public final class GboardPatchesSettingsActivity extends Activity
             input.setSelection(input.getText().length());
         } catch (Throwable throwable) {
             Log.w(TAG, "Failed to show text input dialog", throwable);
+            showMessage("Dialog error: " + throwable.getMessage());
         }
     }
 
@@ -870,7 +1032,7 @@ public final class GboardPatchesSettingsActivity extends Activity
         }
         scrollView.addView(container);
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = createAlertDialogBuilder()
                 .setTitle(previewSpec.getTitle())
                 .setView(scrollView)
                 .setPositiveButton(text(R.string.gboard_patches_dialog_close), null)
@@ -5018,8 +5180,17 @@ public final class GboardPatchesSettingsActivity extends Activity
         return drawable;
     }
 
+    private AlertDialog.Builder createAlertDialogBuilder() {
+        boolean isDark = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        int themeResId = isDark
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+        return new AlertDialog.Builder(this, themeResId);
+    }
+
     private void showConfirmDialog(String title, String message, Runnable confirmAction) {
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = createAlertDialogBuilder()
                 .setTitle(title)
                 .setMessage(message)
                 .setPositiveButton(text(R.string.gboard_patches_confirm_action),
@@ -5036,6 +5207,7 @@ public final class GboardPatchesSettingsActivity extends Activity
             tintDialogButtons(dialog);
         } catch (Throwable throwable) {
             Log.w(TAG, "Failed to show confirmation dialog", throwable);
+            showMessage("Dialog error: " + throwable.getMessage());
         }
     }
 

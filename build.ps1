@@ -1,12 +1,13 @@
 #!/usr/bin/env pwsh
 <#
 .SYNOPSIS
-    Windows automated build & patch script for PixelBoard with TinyASR offline voice support.
+    Windows automated build & patch script for PixelBoard with TinyASR offline voice support
+    (supports both arm64-v8a and armeabi-v7a base APKs/APKMs in Full and Slim profiles).
 .EXAMPLE
     .\build.ps1 -Rebuild
     .\build.ps1 -Rebuild -Slim
-    .\build.ps1 -Rebuild -InputApk "input\gboard-18.8.4.apkm"
-    .\build.ps1 -Slim -MppFile "output\PixelBoard-TinyASR-Slim-1.4.3.mpp" -InputApk "input\gboard.apkm"
+    .\build.ps1 -MppFile "output\PixelBoard-TinyASR-1.4.3.mpp" -InputApk "input\gboard-arm64.apkm"
+    .\build.ps1 -Slim -MppFile "output\PixelBoard-TinyASR-Slim-1.4.3.mpp" -InputApk "input\gboard-armv7.apkm"
 #>
 param(
     [switch]$Rebuild,
@@ -31,8 +32,8 @@ if (-not $env:ANDROID_HOME) {
 $ProfileName = if ($Slim) { "slim" } else { "full" }
 $ArtifactTag = if ($Slim) { "PixelBoard-TinyASR-Slim" } else { "PixelBoard-TinyASR" }
 
-$NativeSo = Join-Path $ScriptDir "pixelboard-patches\patches\src\main\resources\tinyasr\lib\arm64-v8a\libtinyasr_jni.so"
-$ModelManifest = Join-Path $ScriptDir "pixelboard-patches\patches\src\main\resources\tinyasr\models\manifest.json"
+$NativeArm64 = Join-Path $ScriptDir "pixelboard-patches\patches\src\main\resources\tinyasr\lib\arm64-v8a\libtinyasr_jni.so"
+$NativeArmv7 = Join-Path $ScriptDir "pixelboard-patches\patches\src\main\resources\tinyasr\lib\armeabi-v7a\libtinyasr_jni.so"
 $versionLine = Select-String -Path "pixelboard-patches\gradle.properties" -Pattern "^version\s*=" | Select-Object -First 1
 $PatchVersion = ($versionLine.Line -split "=", 2)[1].Trim()
 $TinyAsrMppPath = Join-Path $ScriptDir "output\$ArtifactTag-$PatchVersion.mpp"
@@ -43,8 +44,8 @@ $MppPath = if ($MppFile) {
 }
 
 if ($Rebuild -or -not (Test-Path $MppPath)) {
-    if ($RebuildNative -or -not (Test-Path $NativeSo)) {
-        Write-Host "=== Building TinyASR Native JNI Library (arm64-v8a) ==="
+    if ($RebuildNative -or -not (Test-Path $NativeArm64) -or -not (Test-Path $NativeArmv7)) {
+        Write-Host "=== Building TinyASR Native JNI Libraries (arm64-v8a + armeabi-v7a) ==="
         & .\tinyasr-jni\build-android.ps1
     }
     Write-Host "=== Fetching TinyASR Bundled Models (profile=$ProfileName) ==="
@@ -172,8 +173,24 @@ try {
         $ResolvedInput = $MergedApk
     }
 
+    # Auto-detect target ABI inside merged/input APK (arm64-v8a vs armeabi-v7a).
+    $DetectedAbi = (python -c @"
+import zipfile
+with zipfile.ZipFile(r'$ResolvedInput') as zf:
+    abis = sorted({n.split('/')[1] for n in zf.namelist() if n.startswith('lib/') and n.count('/') >= 2})
+if 'armeabi-v7a' in abis and 'arm64-v8a' not in abis:
+    print('armeabi-v7a')
+elif 'arm64-v8a' in abis:
+    print('arm64-v8a')
+elif abis:
+    print(abis[0])
+else:
+    print('arm64-v8a')
+"@).Trim()
+    Write-Host "Detected input APK ABI: $DetectedAbi"
+
     $CertDigest = (python -c @"
-import hashlib, subprocess, sys
+import hashlib, subprocess
 raw = subprocess.check_output([r'$KeytoolBin', '-exportcert', '-keystore', r'$KeystorePath', '-alias', r'$KeystoreAlias', '-storepass', r'$KeystorePassword'])
 print(hashlib.sha256(raw).hexdigest())
 "@).Trim()
@@ -194,11 +211,11 @@ with open(r'$StageOptions', 'w', encoding='utf-8') as f:
     $StageApk = Join-Path $StageDir "PixelBoard.apk"
     $StageResult = Join-Path $StageDir "patching-result.json"
 
-    Write-Host "=== Patching $ResolvedInput (profile=$ProfileName, patches=$MppPath) ==="
+    Write-Host "=== Patching $ResolvedInput (profile=$ProfileName, abi=$DetectedAbi, patches=$MppPath) ==="
     & $JavaBin "-Dpixelboard.includeUpdater=false" -jar tools\patcher.jar patch `
         "--patches=$MppPath" `
         "--options-file=$StageOptions" `
-        "--striplibs=arm64-v8a" `
+        "--striplibs=$DetectedAbi" `
         "--signer=PixelBoard" `
         "--keystore=$KeystorePath" `
         "--keystore-password=$KeystorePassword" `
@@ -216,12 +233,12 @@ with open(r'$StageOptions', 'w', encoding='utf-8') as f:
     python tools\sanitize_apk_resources.py $StageApk $ResolvedInput $KeystorePath
     if ($LASTEXITCODE -ne 0) { throw "sanitize_apk_resources.py failed" }
 
-    $FinalApk = "output\$ArtifactTag-$PatchVersion.apk"
+    $FinalApk = "output\$ArtifactTag-$PatchVersion-$DetectedAbi.apk"
     Move-Item -Force $StageApk $FinalApk
-    Move-Item -Force $StageResult "output\patching-result-$ProfileName.json"
-    if (-not $Slim) {
+    Move-Item -Force $StageResult "output\patching-result-$ProfileName-$DetectedAbi.json"
+    if (-not $Slim -and $DetectedAbi -eq "arm64-v8a") {
         Copy-Item -Force $FinalApk "output\PixelBoard.apk"
-        Copy-Item -Force "output\patching-result-$ProfileName.json" "output\patching-result.json"
+        Copy-Item -Force "output\patching-result-$ProfileName-$DetectedAbi.json" "output\patching-result.json"
     }
     Write-Host "Successfully built $FinalApk!"
 } finally {

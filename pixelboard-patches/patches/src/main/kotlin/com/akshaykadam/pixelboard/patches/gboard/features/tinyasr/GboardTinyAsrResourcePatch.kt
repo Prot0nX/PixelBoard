@@ -9,11 +9,14 @@ import com.akshaykadam.pixelboard.patches.gboard.shared.childElements
 import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD
 import com.akshaykadam.pixelboard.patches.shared.ResourcePatchContext
 import com.akshaykadam.pixelboard.patches.shared.resourcePatch
+import java.io.File
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 
-private const val NATIVE_LIB_RESOURCE = "tinyasr/lib/arm64-v8a/libtinyasr_jni.so"
-private const val NATIVE_LIB_APK_PATH = "lib/arm64-v8a/libtinyasr_jni.so"
+private const val ABI_ARM64_V8A = "arm64-v8a"
+private const val ABI_ARMEABI_V7A = "armeabi-v7a"
+private val SUPPORTED_ABIS = listOf(ABI_ARM64_V8A, ABI_ARMEABI_V7A)
+private const val NATIVE_LIB_NAME = "libtinyasr_jni.so"
 
 private val BUNDLED_MODEL_FILES = listOf(
     "manifest.json",
@@ -23,7 +26,7 @@ private val BUNDLED_MODEL_FILES = listOf(
 )
 
 internal val gboardTinyAsrResourcePatch = resourcePatch(
-    description = "Bundle libtinyasr_jni.so (arm64-v8a) and default offline TinyASR Persian + VAD + paragraph models.",
+    description = "Bundle libtinyasr_jni.so (arm64-v8a / armeabi-v7a) and offline TinyASR models.",
 ) {
     compatibleWith(COMPATIBILITY_GBOARD)
 
@@ -35,15 +38,29 @@ internal val gboardTinyAsrResourcePatch = resourcePatch(
 context(context: ResourcePatchContext)
 private fun injectTinyAsrResources() = with(context) {
     val loader = object {}.javaClass.classLoader
+    var versionName = ""
 
-    // 1. Copy arm64-v8a JNI library into patched APK.
-    loader.getResourceAsStream(NATIVE_LIB_RESOURCE)?.use { input ->
-        val outFile = get(NATIVE_LIB_APK_PATH, false)
-        outFile.parentFile?.mkdirs()
-        outFile.outputStream().use { output -> input.copyTo(output) }
+    // 1. Read target versionName & ensure RECORD_AUDIO and INTERNET permissions in AndroidManifest.xml.
+    document("AndroidManifest.xml").use { manifestDoc ->
+        val manifest = manifestDoc.documentElement
+        versionName = manifest.getAttributeNS(ANDROID_NS, "versionName")
+            .ifBlank { manifest.getAttribute("android:versionName") }
+        ensurePermission(manifestDoc, manifest, "android.permission.RECORD_AUDIO")
+        ensurePermission(manifestDoc, manifest, "android.permission.INTERNET")
     }
 
-    // 2. Copy bundled compressed TinyASR models + manifest into assets/tinyasr/.
+    // 2. Inject only the matching native ABI library for the target APK (arm64-v8a vs armeabi-v7a).
+    val targetAbis = resolveTargetAbis(versionName, get("lib", false))
+    for (abi in targetAbis) {
+        val resourcePath = "tinyasr/lib/$abi/$NATIVE_LIB_NAME"
+        loader.getResourceAsStream(resourcePath)?.use { input ->
+            val outFile = get("lib/$abi/$NATIVE_LIB_NAME", false)
+            outFile.parentFile?.mkdirs()
+            outFile.outputStream().use { output -> input.copyTo(output) }
+        }
+    }
+
+    // 3. Copy bundled compressed TinyASR models + manifest into assets/tinyasr/.
     for (fileName in BUNDLED_MODEL_FILES) {
         val resourcePath = "tinyasr/models/$fileName"
         loader.getResourceAsStream(resourcePath)?.use { input ->
@@ -52,13 +69,23 @@ private fun injectTinyAsrResources() = with(context) {
             outFile.outputStream().use { output -> input.copyTo(output) }
         }
     }
+}
 
-    // 3. Ensure RECORD_AUDIO and INTERNET permissions are declared in AndroidManifest.xml.
-    document("AndroidManifest.xml").use { manifestDoc ->
-        val manifest = manifestDoc.documentElement
-        ensurePermission(manifestDoc, manifest, "android.permission.RECORD_AUDIO")
-        ensurePermission(manifestDoc, manifest, "android.permission.INTERNET")
+internal fun resolveTargetAbis(versionName: String?, libDir: File?): List<String> {
+    val lowerVersion = versionName.orEmpty().lowercase()
+    if (lowerVersion.contains(ABI_ARMEABI_V7A)) {
+        return listOf(ABI_ARMEABI_V7A)
     }
+    if (lowerVersion.contains(ABI_ARM64_V8A)) {
+        return listOf(ABI_ARM64_V8A)
+    }
+    if (libDir != null && libDir.isDirectory) {
+        val existing = SUPPORTED_ABIS.filter { abi -> File(libDir, abi).isDirectory }
+        if (existing.isNotEmpty()) {
+            return existing
+        }
+    }
+    return SUPPORTED_ABIS
 }
 
 private fun ensurePermission(document: Document, manifest: Element, permissionName: String) {

@@ -1,10 +1,13 @@
 package com.akshaykadam.pixelboard.extension.tinyasr;
 
+import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
 import android.text.Editable;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.InputConnection;
 import android.widget.EditText;
+import android.widget.ListView;
 
 import com.akshaykadam.pixelboard.extension.settings.GboardPatchesSettingsActivity;
 import com.akshaykadam.pixelboard.extension.settings.GboardPatchesSettingsContract;
@@ -16,6 +19,8 @@ import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.shadows.ShadowAlertDialog;
+import org.robolectric.shadows.ShadowDialog;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -593,6 +598,93 @@ public final class TinyAsrUnitTest {
         Assert.assertTrue(allTitles.contains("vocabulary") || allTitles.contains("واژه‌نامه"));
         Assert.assertTrue(allTitles.contains("media") || allTitles.contains("پس‌زمینه"));
         Assert.assertTrue(allTitles.contains("storage") || allTitles.contains("ذخیره‌سازی"));
+        Assert.assertTrue(allTitles.contains("dictation test") || allTitles.contains("تست زنده"));
+        Assert.assertEquals("██████░░░░", TinyAsrSettingsFeature.buildProgressBar(62));
+        Assert.assertEquals("██████████", TinyAsrSettingsFeature.buildProgressBar(100));
+    }
+
+    @Test
+    public void searchableChoiceAndSettingsDialogsShowReliablyAndFilterLive() {
+        GboardPatchesSettingsActivity activity = Robolectric.buildActivity(
+                GboardPatchesSettingsActivity.class).setup().get();
+
+        // 1. Live searchable language catalog dialog must open and filter rows immediately.
+        TinyAsrSettingsFeature feature = new TinyAsrSettingsFeature(activity);
+        GboardPatchesSettingsContract.Screen screen = feature.buildScreen(activity);
+        GboardPatchesSettingsContract.CommandRow searchDownloadRow = null;
+        for (GboardPatchesSettingsContract.Section section : screen.getSections()) {
+            for (GboardPatchesSettingsContract.Row row : section.getItems()) {
+                String title = String.valueOf(row.getTitle());
+                if ((title.contains("Search") || title.contains("جستجو"))
+                        && row instanceof GboardPatchesSettingsContract.CommandRow) {
+                    searchDownloadRow = (GboardPatchesSettingsContract.CommandRow) row;
+                    break;
+                }
+            }
+        }
+        Assert.assertNotNull("Search & download row must exist", searchDownloadRow);
+        searchDownloadRow.getAction().run();
+
+        Dialog latest = ShadowDialog.getLatestDialog();
+        Assert.assertNotNull("Search & download dialog must actually appear on click", latest);
+        Assert.assertTrue("Dialog must be showing", latest.isShowing());
+        Assert.assertTrue(latest instanceof AlertDialog);
+
+        // Locate the live search EditText and ListView inside the dialog and verify live filtering.
+        EditText searchBox = findFirstViewOfType(latest.getWindow().getDecorView(), EditText.class);
+        ListView listView = findFirstViewOfType(latest.getWindow().getDecorView(), ListView.class);
+        Assert.assertNotNull("Searchable dialog must contain live search EditText", searchBox);
+        Assert.assertNotNull("Searchable dialog must contain language ListView", listView);
+        Assert.assertEquals(TinyAsrModelCatalog.allModels().size(), listView.getAdapter().getCount());
+
+        searchBox.setText("فارسی");
+        Assert.assertEquals(1, listView.getAdapter().getCount());
+
+        searchBox.setText("en-ru-uk");
+        Assert.assertEquals(1, listView.getAdapter().getCount());
+
+        latest.dismiss();
+
+        // 2. Choice dialog (Main microphone engine) must open reliably.
+        activity.showChoiceDialog(
+                "Engine",
+                new String[]{"TinyASR Offline", "Gboard / Rambler"},
+                new String[]{"tinyasr", "gboard"},
+                "tinyasr",
+                null,
+                null,
+                chosen -> { });
+        AlertDialog choiceDialog = ShadowAlertDialog.getLatestAlertDialog();
+        Assert.assertNotNull("Choice dialog must appear", choiceDialog);
+        Assert.assertTrue(choiceDialog.isShowing());
+        choiceDialog.dismiss();
+
+        // 3. Text input dialog (Custom vocabulary / mirror) must open reliably.
+        activity.showTextInputDialog("Custom vocabulary", "PixelBoard", "", val -> { });
+        AlertDialog textDialog = ShadowAlertDialog.getLatestAlertDialog();
+        Assert.assertNotNull("Text input dialog must appear", textDialog);
+        Assert.assertTrue(textDialog.isShowing());
+        textDialog.dismiss();
+    }
+
+    private static <T extends android.view.View> T findFirstViewOfType(
+            android.view.View root, Class<T> targetClass) {
+        if (root == null) {
+            return null;
+        }
+        if (targetClass.isInstance(root)) {
+            return targetClass.cast(root);
+        }
+        if (root instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) root;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                T found = findFirstViewOfType(vg.getChildAt(i), targetClass);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private static String sha256Hex(byte[] bytes) throws Exception {

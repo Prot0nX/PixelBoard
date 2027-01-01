@@ -54,6 +54,7 @@ class GboardPackageRenamePatchContractTest {
                 TARGET_VERSION_1853_RELEASE,
                 TARGET_VERSION_1863_RELEASE,
                 TARGET_VERSION_18610_RELEASE,
+                TARGET_VERSION_18610_ARMV7_RELEASE,
                 TARGET_VERSION_1883_RELEASE,
                 TARGET_VERSION_1884_RELEASE,
             ),
@@ -99,6 +100,7 @@ class GboardPackageRenamePatchContractTest {
                 TARGET_VERSION_1853_RELEASE,
                 TARGET_VERSION_1863_RELEASE,
                 TARGET_VERSION_18610_RELEASE,
+                TARGET_VERSION_18610_ARMV7_RELEASE,
                 TARGET_VERSION_1883_RELEASE,
                 TARGET_VERSION_1884_RELEASE,
             ),
@@ -159,6 +161,7 @@ class GboardPackageRenamePatchContractTest {
         const val TARGET_VERSION_1853_RELEASE = "18.5.3.993608717-release-arm64-v8a"
         const val TARGET_VERSION_1863_RELEASE = "18.6.3.1002251336-release-arm64-v8a"
         const val TARGET_VERSION_18610_RELEASE = "18.6.10.1002251336-release-arm64-v8a"
+        const val TARGET_VERSION_18610_ARMV7_RELEASE = "18.6.10.1002251336-release-armeabi-v7a"
         const val TARGET_VERSION_1883_RELEASE = "18.8.3.1022711984-release-arm64-v8a"
         const val TARGET_VERSION_1884_RELEASE = "18.8.4.1022711984-release-arm64-v8a"
         const val PACKAGE_RENAME_DESCRIPTION =
